@@ -108,6 +108,8 @@ sed -n '7,16p' list.txt
 
 Like an AWK program, the script goes in **single quotes** so that Bash leaves `$`, `&`, `\`, and `*` alone.
 
+`sed --help` writes the usage line as `sed [OPTION]... {script-only-if-no-other-script} [input-file]...`. The script is **always required**; it is only the *position* that is optional, because the script can also arrive through `-e` or `-f`. sed takes the first argument that is not an option as the script **unless** `-e` or `-f` has already supplied one; only then is the first non-option argument a file name. That is why `sed sedinput.txt` fails ([section 5](#5-printing-p-and-)) while `sed -f mojscript.sed sedinput.txt` reads `sedinput.txt` as input.
+
 ### Options
 
 | Option | Meaning |
