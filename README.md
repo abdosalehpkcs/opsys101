@@ -1,8 +1,9 @@
 # Lab 7: Sed Lab
 
-Edit text as it streams past with `sed`. Sections 1 to 4 explain what sed is, the read-edit-print cycle, the parts of a `sed` command, and the two sample files. Sections 5 to 7 introduce the commands one at a time on a four-line file: printing, inserting and deleting, and substitution. Sections 8 to 15 then rewrite a love letter in ten tasks: delete a stanza, rename the girlfriend, change letter case, match whole words, keep every other line, edit in place, and number the lines.
-
-The lab server runs **GNU sed**, and several features used here (`\U`, `\L`, `first~step`, `-z`, `-i` without a suffix, one-line `i text`) are GNU extensions. On macOS, the built-in `sed` is the BSD version and rejects them; install `gnu-sed` and use `gsed`, or work on the lab server. All outputs in this document come from GNU sed 4.9 on the sample files printed in [section 4](#4-getting-the-sample-files). The real `/public/samples/list.txt` may differ by a line or two; check with `cat -n` before trusting a line number.
+- Learn the `sed` read-edit-print cycle, command syntax, and basic print, insert, append, change, delete, and substitute commands.
+- Practise with ten letter-editing tasks: delete lines, replace names, change case, match whole words, keep alternating lines, edit in place, and number lines.
+- The lab server uses **GNU sed 4.9**. Commands using `\U`, `\L`, `first~step`, `-z`, or GNU-style `-i` and `i text` may not work with macOS's BSD `sed`; use `gsed` or the lab server.
+- Outputs use the sample files in [section 4](#4-getting-the-sample-files). The server's `list.txt` may differ by a line or two, so check it with `cat -n` before relying on line numbers.
 
 ---
 
@@ -51,7 +52,7 @@ Compared with the tools from the earlier labs:
 
 `sed` has no fields and no arithmetic. If the job is "sum column 3", use `awk`. If the job is "change every `hello` to `world`", use `sed`.
 
-`man sed` is short. The full manual is `info sed`, which the teacher's session opened six times. Press `q` to leave `info`.
+`man sed` is short. The full manual is `info sed`; press `q` to leave `info`.
 
 [Back to top](#table-of-contents)
 
@@ -107,8 +108,6 @@ sed -n '7,16p' list.txt
 ```
 
 Like an AWK program, the script goes in **single quotes** so that Bash leaves `$`, `&`, `\`, and `*` alone.
-
-`sed --help` writes the usage line as `sed [OPTION]... {script-only-if-no-other-script} [input-file]...`. The script is **always required**; it is only the *position* that is optional, because the script can also arrive through `-e` or `-f`. sed takes the first argument that is not an option as the script **unless** `-e` or `-f` has already supplied one; only then is the first non-option argument a file name. That is why `sed sedinput.txt` fails ([section 5](#5-printing-p-and-)) while `sed -f mojscript.sed sedinput.txt` reads `sedinput.txt` as input.
 
 ### Options
 
@@ -180,7 +179,6 @@ cp /public/samples/sedinput.txt .
 cp /public/samples/list.txt .
 ```
 
-As in Lab 6, `cp /public/samples/list.txt` without the final `.` fails with `cp: missing destination file operand`.
 
 The sample `sedinput.txt`, four lines:
 
@@ -331,7 +329,7 @@ last line of the test
 
 The text is printed **before** each line, every cycle. The pattern space itself is untouched and still auto-printed.
 
-The session first wrote these:
+Compare these two commands:
 
 ```bash
 sed -n ' i vkldam' sedinput.txt        # vkldam, four times: -n hides the lines, i still prints
@@ -385,6 +383,14 @@ last line of the test
 ```
 
 Line 3 is replaced in full. With a range, `7,16c text` replaces the **whole range with one line** of text, not each line.
+
+`sed` does not print line numbers by default. If the number `3` is part of the old line's text and you want it in the replacement, include it in the new text:
+
+```bash
+sed '3c 3 vkladam za treti riadok' sedinput.txt
+```
+
+The third output line is now `3 vkladam za treti riadok`. The address `3` selects the line; the second `3` is ordinary replacement text.
 
 ### `d` Deletes
 
@@ -471,7 +477,7 @@ s/hello/world/g
 | `p` | Print the line if a substitution was made. Pair with `-n` to see only changed lines. |
 | `w file` | Write the line to `file` if a substitution was made. |
 
-There is **no** `c` flag and **no** `U` flag. The session tried both:
+There is **no** `c` flag and **no** `U` flag. These examples fail with an unknown-option error:
 
 ```bash
 sed 's/hello/world/gc' sedinput.txt
@@ -499,7 +505,7 @@ s/hello/world/g
 sed -f mojscript.sed sedinput.txt
 ```
 
-Same output as `sed 's/hello/world/g'`. The session also ran `sed -e mojscript.sed`, which failed with `unknown command: 'm'`: `-e` takes the script **text**, `-f` takes a **file name**. They can be mixed, and all the pieces run in order on every line:
+Same output as `sed 's/hello/world/g'`. `sed -e mojscript.sed` fails because `-e` expects script text, not a file name; sed tries to parse `mojscript.sed` as a command and reports `unknown command: 'm'`. Use `-f` to read a script from a file. The two options can be mixed, and all script pieces run in order on every line:
 
 ```bash
 sed -f mojscript.sed -e 's/test/fest/g' sedinput.txt
@@ -584,7 +590,7 @@ The first four lines of the poem are gone; everything else auto-prints.
 
 ### Three Ways to Look at the Same Range
 
-The session tried several variants on the way here:
+An address by itself is not a command. It must be followed by a command, such as `p` or `d`:
 
 ```bash
 sed -n '7,10' list.txt
@@ -651,7 +657,7 @@ Zuzka je najkrajsie stvorenie na svete. Kazdy by chcel byt ako ty,
 
 A range works the same way: `sed '3,5s/Zuzka/Lucka/g'` changes lines 3, 4, and 5 and leaves line 6 alone.
 
-Two slips from the session:
+These commands fail for different reasons:
 
 ```bash
 sed '3s/Zuzka/Lucka' list.txt        # unterminated `s' command: the third / is missing
@@ -717,9 +723,9 @@ sed 's/Zuzka/\U&/g' list.txt
 
 Same output. `&` is the matched text, `Zuzka`; `\U` turns it into `ZUZKA`.
 
-The session got there in six steps, each one instructive:
+These examples show common replacement mistakes:
 
-| Tried | Result | Why |
+| Replacement | Result | Why |
 |---|---|---|
 | `s/Zuzka/Lucka/Ug` | `unknown option to 's'` | `U` is not a flag. |
 | `s/Zuzka/U/g` | `Draha U.` | The replacement is the literal letter `U`. |
@@ -756,7 +762,7 @@ O zUZKA, zUZKA, zUZKA, preco si len zUZKA.
 
 Move the boundary between the groups and the case boundary moves with it: `\(Zu\)\(zka\)` gives `zuZKA`, `\(Zuz\)\(ka\)` gives `zuzKA`. With `-E` the backslashes before the parentheses go away: `sed -E 's/(Z)(uzka)/\L\1\U\2/g'`.
 
-The session's `s/\(Z\)\(uzka\)/\U\/g` ended in `unterminated 's' command`: `\/` is an **escaped slash**, so sed never saw the closing delimiter. The shorter `\l&` does the same job as the groups here, since only the first letter has to go down: `sed 's/Zuzka/\U&/g; s/ZUZKA/\l&/g'`.
+In `s/\(Z\)\(uzka\)/\U\/g`, `\/` escapes the slash instead of ending the replacement, so sed reports an unterminated `s` command. The shorter `\l&` also works here because only the first letter needs to change case: `sed 's/Zuzka/\U&/g; s/ZUZKA/\l&/g'`.
 
 [Back to top](#table-of-contents)
 
@@ -815,9 +821,9 @@ nemozno mi ta nelubit!
 
 ## 13. Tasks 7 and 8: Every Other Line
 
-**Core idea:** two tools skip lines. `n` throws away the current line and reads the next one, so putting it before or after `p` picks even or odd lines. The GNU address `first~step` says the same thing directly.
+**Core idea:** `-n` turns off automatic printing. The `n` command reads the next line, replacing the current line in the pattern space. So command order matters: `n;p` tests the line after the one at the start of the cycle, while `p;n` tests the starting line and then skips the next one.
 
-The poem is lines 7 to 16. Odd-numbered poem lines are 7, 9, 11, 13, 15; even-numbered are 8, 10, 12, 14, 16.
+The poem occupies file lines 7 to 16. Task 7 prints its even-numbered file lines (8, 10, 12, 14, 16); Task 8 prints its odd-numbered file lines (7, 9, 11, 13, 15).
 
 ### Task 7: Keep the Even Lines
 
@@ -833,14 +839,17 @@ mozno mi nezit v zivote,
 nemozno mi ta nelubit!
 ```
 
-| Step | Line in pattern space | What happens |
+`n` runs first: it discards the current line (because `-n` prevents automatic printing), reads the following line, then continues with `7,16p` on that newly read line.
+
+| Cycle starts on | `n` reads | Does `7,16p` print it? |
 |---|---|---|
-| cycle 1 | 1 | `n`: discard line 1 (no auto-print under `-n`), read line 2. `7,16p`: 2 is outside the range, no print. |
-| cycle 2 | 3 | `n`: read line 4. Not in range. |
-| cycle 3 | 5 | `n`: read line 6. Not in range. |
-| cycle 4 | 7 | `n`: read line 8. **In range: print.** |
-| cycle 5 | 9 | `n`: read line 10. Print. |
-| ... | | and so on: `p` only ever sees even lines. |
+| 1 | 2 | No, line 2 is before the poem. |
+| 3 | 4 | No, line 4 is before the poem. |
+| 7 | 8 | Yes, line 8 is in the range. |
+| 9 | 10 | Yes, line 10 is in the range. |
+| ... | ... | The same pattern continues through line 16. |
+
+Because `n` consumes the next line too, the following cycle starts two lines later: 1, 3, 5, 7, and so on. The `p` command therefore only sees even-numbered lines.
 
 ### Task 8: Keep the Odd Lines
 
@@ -856,7 +865,7 @@ mozno mi zivot v pustach zavierat,
 mozno mi seba sameho zhubit:
 ```
 
-Same two commands, swapped. Now `p` runs on the line sed read at the **start** of the cycle (1, 3, 5, 7, ...), and `n` skips the following even line.
+Here `p` comes first, so it checks the line at the **start** of each cycle. If that line is between 7 and 16, it prints it. Then `n` reads and consumes the following line; with `-n`, that line is not printed. The next cycle starts two lines later (1, 3, 5, 7, ...), so the poem lines printed are 7, 9, 11, 13, and 15.
 
 ### With `first~step`
 
@@ -867,7 +876,7 @@ sed -n '0~2d;7,16p' list.txt     # delete even lines first, then print 7-16: the
 
 Same outputs as Tasks 7 and 8. `1~2` is lines 1, 3, 5, ...; `0~2` is lines 2, 4, 6, .... `d` ends the cycle, so the deleted lines never reach `p`.
 
-The session reached `1~2d;6,16p` on the way, which also prints line 6, `O Zuzka, ...`, because 6 is even and in the range. Check which end of a range is in or out before you trust the output.
+Avoid `sed -n '1~2d;6,16p'`: it also prints line 6, `O Zuzka, ...`, because `1~2d` keeps even lines and line 6 is within the `6,16` range. Check that the selected range matches the lines you intend to print.
 
 ### Why `n` Behaves Differently Without `-n`
 
@@ -901,7 +910,7 @@ Lucka, ty si najlepsia zena na svete. Lucka, ja Ta milujem.
 
 Nothing is printed by the `sed` command itself; the result is in the file. `list.txt` is untouched.
 
-The session ran `sed -i 's/Zuzka/Lucka/g' list.txt` directly, then had to `cp /public/samples/list.txt .` again to get `Zuzka` back for the next task. Two safer habits:
+Editing `list.txt` directly changes the original file. Use a backup or write the result to a new file instead:
 
 ```bash
 sed -i.orig 's/Zuzka/Lucka/g' list.bkp     # list.bkp is edited, list.bkp.orig keeps the original
@@ -943,7 +952,7 @@ nemozno mi ta nelubit!
 | `7,16{ ... }` | Braces group commands under **one** address. Both `=` and `p` run only for lines 7 to 16. |
 | `=;p` | Number, then line. |
 
-The session first wrote `sed -n '=;7,16p'`, where the address is only on `p`. Then `=` runs on **every** line and the output starts with `1` to `6` on their own and ends with `17` and `18`. The braces fix that. (`sed -n '7,16pc'` and `'7,16p;c'` were errors on the way: `pc` is "extra characters after command", and `c` with no text is "expected \ after a, c or i".)
+In `sed -n '=;7,16p'`, the address applies only to `p`, so `=` runs on **every** line and prints `1` to `6` before the poem and `17` and `18` after it. Braces apply the range to both commands: `sed -n '7,16{=;p}'`. The forms `sed -n '7,16pc'` and `sed -n '7,16p;c'` are invalid: `pc` has extra characters after the command, and `c` needs replacement text.
 
 ### Step 2: Join Each Pair
 
@@ -982,13 +991,13 @@ sed -n '=;7,16p' list.txt | sed 's/\n/ /g'
 
 Output unchanged. The second sed reads one line per cycle, and the newline that ends a line is **not** part of the pattern space. There is no `\n` to find. `N` is what puts one there.
 
-### The Session's Route
+### A Longer Alternative
 
 ```bash
 sed -n '=;7,16p' list.txt | sed 'N;s/\n/ /g' | sed -n '4,13p'
 ```
 
-Same final output, reached in three stages: number every line and print only 7 to 16, join pairs (so `1`–`6` become `1 2`, `3 4`, `5 6`, and `17`–`18` become `17 18`), then keep output lines 4 to 13. It works, but the `4,13` depends on exactly how many pairs the leading numbers form; `4,12` was tried first and lost the last poem line. The `{=;p}` form needs no third stage.
+This also produces the same output, but uses three stages: number every line, join adjacent number-and-text lines, then keep pairs 4 to 13. The final range depends on how many lines are in the file; `4,12` would omit the poem's last line. The `{=;p}` form above is simpler and needs no final filtering stage.
 
 Two detours worth knowing about:
 
@@ -1001,7 +1010,7 @@ Two detours worth knowing about:
 
 ## 16. Common Mistakes
 
-Every one of these appeared in the recorded session.
+Common errors to watch for:
 
 | Written | Problem | Fix |
 |---|---|---|
