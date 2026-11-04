@@ -189,7 +189,7 @@ martin baran IT 1750
 
 ## 5. Side Trip: `<`, `<<`, and `<<<`
 
-Before the AWK work, the teacher's session tried the three forms of **input redirection** on `less` and `cat`. They are a Bash feature, not an AWK one, but `awk` reads standard input in exactly the same way, so they are worth knowing.
+The three forms of **input redirection** below are a Bash feature, not an AWK one. They work with `less` and `cat`, and `awk` reads standard input in exactly the same way, so they are useful with AWK too.
 
 | Form | Name | Standard input comes from |
 |---|---|---|
@@ -231,7 +231,7 @@ A here-string is the quickest way to run an `awk` program on one line of test te
 awk '{ print $2 }' <<<"jeden dva tri"       # dva
 ```
 
-The session also ran `help exec` and `help source`. Both are Bash **builtins**, so `man exec` finds nothing; `help` is the manual for builtins. Lab 5, Script 9, explains both commands.
+`exec` and `source` are Bash **builtins**, so `man exec` finds nothing; `help exec` and `help source` show their documentation. Lab 5, Script 9, explains both commands.
 
 [Back to top](#table-of-contents)
 
@@ -302,16 +302,14 @@ zdenko       1120
 
 ### Two Things That Print Nothing
 
-The session hit both of these:
+These two forms illustrate common mistakes:
 
 ```bash
 awk zamestnanci.txt
 ```
 
 ```text
-awk: syntax error at source line 1
- context is
-         >>> zamestnanci. <<< txt
+awk: 1: unexpected character '.'
 ```
 
 The **first** argument to `awk` is always the program. Here the file name was read as AWK code, and `.txt` is not valid AWK.
@@ -355,7 +353,7 @@ koniec
 | `{ print "zamestnanec: " $1 }` | Once per line | Prints a label and the first field. The string and `$1` are written next to each other, so they are concatenated. The space inside the quotes is the only space in the output. |
 | `END { print "koniec" }` | Once, last | Prints the footer. `NR` here holds the total number of lines, which section 9 uses. |
 
-The session built this command up in three steps: first the `BEGIN` block alone with `{ print }`, then the labelled `$1`, then the `END` block. That is the normal way to write AWK: start with something that prints, then add one piece at a time.
+Build this command in three steps: start with the `BEGIN` block and `{ print }`, add the labelled `$1`, then add the `END` block. This keeps each part easy to test before combining them.
 
 A long program can be split across lines inside the single quotes. Bash waits for the closing quote:
 
@@ -458,7 +456,7 @@ awk '$NF > 1000 { print NR, $0 }' zamestnanci.txt
 8 martin baran IT 1750
 ```
 
-`$NF > 1000` is true when the last field, as a number, is greater than 1000. AWK converts a field to a number automatically when it is compared with a number. The session also tried `$NF > 10000`, which printed nothing: no salary in the file is that high.
+`$NF > 1000` is true when the last field, as a number, is greater than 1000. AWK converts a field to a number automatically when it is compared with a number. `$NF > 10000` prints nothing because no salary in the file is that high.
 
 | Operator | Meaning |
 |---|---|
@@ -560,7 +558,7 @@ AWK splits at spaces, so the quoted and bracketed parts are broken into several 
 | `$11` | `"-"` | Referer: the page the link came from. |
 | `$12` … `$NF` | `"Mozilla/5.0 (compatible; Googlebot/2.1; ...)"` | User agent: browser and device. Contains spaces, so it spans many fields. |
 
-The four tasks below use `$1`, `$7`, `$9`, `$10`, and the user agent. Before writing a command, run `awk '{ print $9 }' access.log` or `awk '{ print $7 }' access.log` to confirm the field number is the one you expect. The session did exactly this before each task.
+The four tasks below use `$1`, `$7`, `$9`, `$10`, and the user agent. Before writing a command, run `awk '{ print $9 }' access.log` or `awk '{ print $7 }' access.log` to confirm the field number is the one you expect.
 
 The sample `access.log` used for the outputs has 12 requests from 6 addresses. 5 of them come from an iPhone or Android user agent, 6 have a status of 400 or higher, and 4 of those ask for `/old/page.html`.
 
@@ -587,11 +585,11 @@ objem dat 1.07288 MB
 | `sum += $10` | Add the response size of every request. |
 | `2^20` | `^` is **power** in AWK: 2 to the 20th, which is 1 048 576, the number of bytes in a mebibyte. `2^30` gives gibibytes. |
 | `sum/2^20` | `^` binds tighter than `/`, so this is `sum / (2^20)`. |
-| `" MB"` | The space inside the quotes separates the number from the unit. The session first wrote `"MB"` and got `1.07288MB`. |
+| `" MB"` | The space inside the quotes separates the number from the unit; without it, the output would be `1.07288MB`. |
 
-The session ran this once with `2^30` by mistake while the text still said `MB`. The number was a thousand times too small. When the unit is in a string, change both together.
+If you use `2^30` while the text still says `MB`, the number is a thousand times too small. When the unit is in a string, change both together.
 
-A second mistake from the session: running the command **without** the file name. `awk` then waits for standard input and the terminal appears to hang. Press `Ctrl-D` to end the input, or `Ctrl-C` to abort, then add the file name.
+Running the command **without** the file name makes `awk` wait for standard input, which can look like a hang. Press `Ctrl-D` to end the input, or `Ctrl-C` to abort, then add the file name.
 
 [Back to top](#table-of-contents)
 
@@ -626,7 +624,7 @@ awk '{ print $1 }' access.log | sort | uniq -c | sort -nr | head
 | `sort -nr` | Sort **n**umerically (`-n`), largest first (`-r`). Without `-n`, `10` sorts before `4`. |
 | `head` | The first 10 lines. |
 
-The session tried `sort` and `uniq` without `-c` first, then `sort -n` without `-r`, then `sort -n | tail | sort -r`, to see what each option adds. Build a pipeline one stage at a time and look at the output after each `|`.
+Build the pipeline one stage at a time and look at the output after each `|`: `uniq` without `-c` does not count, and `sort -n` without `-r` puts the smallest counts first.
 
 ### Keeping Only the Addresses
 
@@ -647,7 +645,7 @@ awk '{ print $1 }' access.log | sort | uniq -c | sort -nr | head | awk '{ print 
 
 AWK does not care how many spaces come before the count: any run of blanks is one separator, and leading blanks are ignored, so the count is `$1` and the address is `$2`. Simple.
 
-The session spent many attempts doing the same with `cut`:
+Extracting the address with `cut` is awkward because `uniq -c` right-aligns the count:
 
 ```bash
 ... | head | cut -d " " -f 2     # empty lines
@@ -666,7 +664,7 @@ awk '{ print $1 }' access.log | sort | uniq -c | sort -nr | head | tr -s " " | c
 | `tr -s " "` | **S**queeze: replace every run of spaces with a single space. `   4 66.249.73.135` becomes ` 4 66.249.73.135`, with **one** leading space. |
 | `cut -d " " -f 3` | Field 1 is the empty text before the leading space, field 2 is the count, field 3 is the address. |
 
-`cut -w`, which the session also tried, is a BSD extension found on macOS: it splits at any whitespace like AWK. GNU `cut` on Linux rejects it.
+`cut -w` is a BSD extension found on macOS: it splits at any whitespace like AWK. GNU `cut` on Linux rejects it.
 
 When a column is separated by **runs** of spaces, reach for `awk`, not `cut`.
 
@@ -677,7 +675,7 @@ host 66.249.73.135
 nslookup 130.237.218.86
 ```
 
-`host` and `nslookup` do a reverse DNS lookup: IP address to host name. The session found a Google crawler and a Swedish university address this way. Both commands need network access from the lab server; the output is not shown here because it depends on the live DNS.
+`host` and `nslookup` do a reverse DNS lookup: IP address to host name. Both commands need network access from the lab server; their output depends on the live DNS and is not shown here.
 
 [Back to top](#table-of-contents)
 
@@ -705,7 +703,7 @@ awk '{ all++ } /iPhone|Android/ { mobil++ } END { print mobil/all*100 " % poziad
 | `/iPhone\|Android/ { mobil++ }` | Runs only on lines containing `iPhone` or `Android`. The regular expression is tested against the **whole line** `$0`, so it finds the user agent wherever it is. |
 | `END { print mobil/all*100 ... }` | The share as a percentage. `/` and `*` have the same priority and go left to right: `(mobil/all)*100`. |
 
-Two `pattern { action }` pairs in one program: both are checked for every line, in order. Since `all` counts every line, `NR` would also work as the divisor here, as in section 9: `mobil/NR*100`. The session wrote the same program with `{sum++}` and `{i++}` as the counter names; the names are free.
+Two `pattern { action }` pairs in one program: both are checked for every line, in order. Since `all` counts every line, `NR` would also work as the divisor here, as in section 9: `mobil/NR*100`. Counter names such as `sum` and `i` work just as well; variable names are up to you.
 
 ### Share of the Data Instead of Requests
 
@@ -721,7 +719,7 @@ awk '{ all += $10 } /iPhone|Android/ { mobil += $10 } END { print mobil/all*100 
 
 Mobile clients made 42 % of the requests but received under 6 % of the bytes: the big downloads in the sample came from desktop and crawler clients.
 
-### Three Wrong Versions From the Session
+### Three Common Wrong Versions
 
 ```bash
 awk '{sum++} /iPhone|Android/ { mobil++} END { print $mobil/$sum+100}' access.log
@@ -781,7 +779,7 @@ awk '$9 >= 400 { print $7 }' access.log | sort | uniq -c | sort -nr
 | `{ print $7 }` | The requested path. |
 | `sort \| uniq -c \| sort -nr` | Count each path, most frequent first. |
 
-The session first tried `$9>=400 {print $11}`, then looked at `less access.log` again and switched to `$7`. `$11` is the referer, which is usually `"-"`. Printing the field alone first, and reading a few real lines, is how you find the right number.
+Use `$7` for the requested path. `$11` is the referer, which is usually `"-"`. To confirm a field number, print that field alone and inspect a few real lines first.
 
 Only the top entry is needed:
 
@@ -810,7 +808,7 @@ awk '$9 >= 400 { print $7 }' access.log | sort | uniq -c | sort -nr | head -1 | 
 /old/page.html
 ```
 
-Of the dozen attempts in the session, `cut -d " " -f 1` printed an empty line, because the leading space makes field 1 empty, and `cut -d "^ "` is not valid: `-d` takes **one** character. The second `awk` form avoids all of that.
+`cut -d " " -f 1` prints an empty line because the leading space makes field 1 empty. `cut -d "^ "` is not valid because `-d` takes **one** character. The second `awk` form avoids both problems.
 
 ### The Whole Picture: Status Codes
 
@@ -834,7 +832,7 @@ Six of the twelve requests failed; the 404s all point at the one old page.
 
 ## 15. Common Mistakes
 
-Every one of these appeared in the recorded session.
+Watch for these common mistakes:
 
 | Written | Problem | Fix |
 |---|---|---|
