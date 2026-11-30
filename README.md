@@ -4244,13 +4244,469 @@ make
 
 ## 17. Program 8: Our Own `printf` (`8.c`)
 
-> **Planned.** Question: why are lines whole with processes and mixed with threads?
->
-> - `myPrintf` collects text in a buffer and writes it when a newline arrives. A semaphore guards the buffer.
-> - First half, threads: all threads share one buffer, so their words mix.
-> - Second half, processes: each child has its own copy of the buffer, so every line is whole.
-> - Experiment from the comments in `main`: print without a newline, call `fork()`, and see the text twice.
-> - This connects sections 11, 12, and 14.
+**Core idea:** `printf` collects text in a buffer before it writes. `8.c` builds a small `printf` of its own, called `myPrintf`, so that we can see this buffer. Then it does the same printing job twice: first with threads, which share the buffer, and then with processes, which each get a copy.
+
+```c
+#include <assert.h>
+#include <pthread.h>
+#include <semaphore.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "os_base.h"
+
+sem_t guard;
+
+__attribute__ ((format (printf, 1, 2)))
+void myPrintf(const char *fmt, ...)
+{
+    OS_SEM_DOWN(guard);
+    int res;
+    static char *buf = NULL;
+
+    // EXTENSION
+    // if fmt==NULL, flush buffer
+    // myPrintf(NULL) == fflush(stdout)
+    if (!fmt) {
+        if (buf) {
+            write(1, buf, strlen(buf));
+            free(buf);
+            buf = NULL;
+        }
+        OS_SEM_UP(guard);
+        return;
+    }
+
+    va_list args;
+    va_start(args, fmt);
+
+    // format output to `local_buf`
+    // assert if error or input is longer than buffer
+    char local_buf[2048 + 1];
+    int format_res = vsnprintf(local_buf, sizeof(local_buf), fmt, args);
+    assert(format_res > 0 && format_res < sizeof(local_buf));
+    
+    // append local_buf to buf
+    size_t new_buf_size = strlen(local_buf) + 1;
+    if (buf)
+        new_buf_size += strlen(buf);
+    assert(buf = realloc(buf, new_buf_size));
+    strcat(buf, local_buf);
+
+    // print if contains '\n'
+    if (isatty(1) && strchr(buf, '\n')) {
+        write(1, buf, new_buf_size);
+        free(buf);
+        buf = NULL;
+    }
+
+    OS_SEM_UP(guard);
+}
+
+void *printed(void *num)
+{
+    myPrintf("Toto");
+    myPrintf(" ");
+    myPrintf("je");
+    myPrintf(" ");
+    myPrintf("volanie");
+    myPrintf(" ");
+    myPrintf("viacerich");
+    myPrintf(" ");
+    myPrintf("printov");
+    myPrintf(" ");
+    myPrintf("cislo");
+    myPrintf(" ");
+    myPrintf("(%d)", *(int*)num);
+    myPrintf("\n");
+}
+
+void main_process(int argc, char * argv[])
+{
+    // 3.c
+    myPrintf(">>>>>>>>>>>>>>>>>>>>>>>>>>>>\n");
+    myPrintf("%s\n", __FUNCTION__);
+    myPrintf(NULL); //fflush(stdout)
+
+    int number = atoi(argv[1]);
+    int indefinite = argc > 2;
+    for (int i = 0; i < number; i++)
+    {
+        pid_t pid = fork();
+        if (pid == 0)
+        {
+            do
+            {
+                printed(&i);
+            } while(indefinite);
+            return;
+        }
+    }
+
+    myPrintf("<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
+}
+
+void main_thread(int argc, char *argv[])
+{
+    // 4.c
+    myPrintf(">>>>>>>>>>>>>>>>>>>>>>>>>>>>\n");
+    myPrintf("%s\n", __FUNCTION__);
+    myPrintf(NULL); //fflush(stdout)
+
+    pthread_t *ctx = malloc(sizeof(pthread_t)*atoi(argv[1]));
+    assert(ctx);
+    int *ids = malloc(sizeof(int)*atoi(argv[1]));
+    assert(ids);
+    int i;
+    for (i = 0; i < atoi(argv[1]); ++i) {
+            ids[i] = i;
+            assert(pthread_create(ctx+i, NULL, printed, ids+i) == 0);
+    }
+    for (i = 0; i < atoi(argv[1]); ++i) {
+            assert(pthread_join(ctx[i], NULL) == 0);
+    }
+
+    myPrintf("<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
+}
+
+int main(int argc, char *argv[])
+{
+    os_base_init(FALSE, TRUE);
+    OS_SEM_INIT(guard, 1);
+
+    //myPrintf("Pred forkom");
+    ////myPrintf(NULL);
+    //fork();
+    //myPrintf("Za forkom");
+
+    //myPrintf("Pred forkom\n");
+    //fork();
+    //myPrintf("Za forkom\n");
+
+    main_thread(argc, argv);
+    myPrintf(NULL); //fflush(stdout)
+    sleep(5);
+    main_process(argc, argv);
+    myPrintf(NULL); //fflush(stdout)
+    sleep(5);
+
+    OS_SEM_DESTROY(guard);
+    os_base_destroy();
+    return 0;
+}
+```
+
+| The program contains | Meaning |
+|---|---|
+| `Toto je volanie viacerich printov cislo (0)` | This is a call of several prints, number (0). |
+| `Pred forkom` and `Za forkom` | Before the fork, and after the fork. |
+
+### Run It
+
+The program needs a number, like `3.c` and `4.c`:
+
+```bash
+./8.exe 3
+```
+
+About two hundred lines run over the screen. Most of them look like this:
+
+```text
+myPrintf: os_sem_down on 'guard' entering
+myPrintf: os_sem_up on 'guard'
+```
+
+The helper prints these two lines for every call of `myPrintf`, and there are many calls. To see the real output, we want to hide these lines with `grep`. A simple pipe would change the behaviour of the program, because the program checks whether it writes to a terminal. So we use the tool `script`:
+
+```bash
+script -q -c "./8.exe 3" /dev/null | grep -a -v "myPrintf: os_sem"
+```
+
+| Part | What it does |
+|---|---|
+| `script -q -c "./8.exe 3" /dev/null` | Runs the program inside a terminal of its own and passes on everything that appears there. The program still thinks that it writes to a terminal. |
+| `grep -v "myPrintf: os_sem"` | Hides the lines of the helper. |
+| `-a` | Tells `grep` to treat the input as text. We need it because the program also writes one byte that is not text. |
+
+```text
+Start
+>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+main_thread
+Toto je volanie TotoviacerichToto   printovjeje volanie  cislo viacerich (0)
+volanie  viacerichprintov  printov cislo (1)
+cislo (2)
+main_process
+Toto je volanie viacerich printov cislo (0)
+Toto je volanie viacerich printov cislo (1)
+Toto je volanie viacerich printov cislo (2)
+Stop
+Stop
+Stop
+Stop
+```
+
+The output has two halves:
+
+- **After `main_thread`:** three threads print the sentence, and their words are mixed.
+- **After `main_process`:** three child processes print the same sentence, and every line is whole.
+
+Two more things are strange, and we explain both below:
+
+- `Stop` appears four times. With the filter, the last `Stop` lines can be missing, because the filter ends together with the parent.
+- In our run, a few random characters stood in front of some lines, and the lines of `<` that the code prints were missing. We left the random characters out of the listing above. They come from a small mistake in the program, which we repair in Experiment 3.
+
+### Anatomy
+
+`myPrintf` copies the way in which `printf` works: it collects text, and it writes when a line is complete.
+
+| Step | Code | What it does |
+|---|---|---|
+| 1 | `OS_SEM_DOWN(guard);` | Only one thread at a time may work with the buffer. |
+| 2 | `static char *buf = NULL;` | The buffer. `static` means that the variable keeps its value between calls. There is one `buf` for the whole process. |
+| 3 | `if (!fmt) { ... }` | A special case: `myPrintf(NULL)` writes the buffer now and empties it. This is what `fflush(stdout)` does for `printf`. |
+| 4 | `va_list`, `va_start`, `vsnprintf` | Builds the text of this call, for example with a number in place of `%d`, in `local_buf`. |
+| 5 | `realloc` and `strcat` | Makes `buf` bigger and adds the new text at its end. |
+| 6 | `if (isatty(1) && strchr(buf, '\n'))` | If the output is a terminal, and the buffer holds a newline, it writes the buffer to the screen and empties it. `write(1, ...)` writes to the standard output directly. |
+| 7 | `OS_SEM_UP(guard);` | The next thread may come in. |
+
+The rest of the program uses `myPrintf`:
+
+| Part | What it does |
+|---|---|
+| `printed` | Builds one sentence with **14 calls** of `myPrintf`. Only the last call holds the newline. |
+| `main_thread` | The loop of `4.c`: it creates the threads and waits for them. Each thread gets `ids+i`, the address of its **own** element in the array `ids`. This is a third way to give a thread its number, and it is a correct one. |
+| `main_process` | The loop of `3.c`: it creates the child processes. Each child calls `printed` and then `return`. |
+| `main` | Prepares the helper and the guard, runs `main_thread`, waits five seconds, runs `main_process`, waits five seconds, and tidies up. |
+
+### Why the Threads Mix Their Words
+
+All threads live in one process, so they share the one `buf`. The guard does its job: every single call of `myPrintf` is a critical section, and the buffer is never damaged.
+
+But one sentence needs 14 calls. Between two calls of one thread, the other threads add their words to the same buffer:
+
+```text
+thread 0:  "Toto"  " "  "je"   ...
+thread 1:      "Toto"  " "  "je"   ...          one shared buf:
+thread 2:          "Toto"  " "  "je"   ...      "TotoToto Toto je je ..."
+```
+
+When one thread adds its `"\n"`, the whole buffer goes to the screen, with the words of all three threads in it. No word is lost. Every word appears three times in total. Only the order is wrong.
+
+This is the lesson of [section 14](#14-program-5-a-semaphore-as-a-guard-5c) from the other side. There the critical section was too long. Here it is too short: the guard protects one call, and we wanted to protect one line.
+
+### Why the Processes Print Whole Lines
+
+`fork()` gives every child a copy of the memory, and `buf` is a part of it. Each child collects its 14 pieces in **its own** buffer. Nobody else can add anything there. When the newline arrives, the child writes one whole line to the screen in one step.
+
+Each child also has its own copy of `guard`. We saw in [section 16](#16-program-7-a-semaphore-between-two-processes-7c) that such a copy does not connect the processes. Here this is fine, because each child needs the guard only for itself.
+
+### Why `Stop` Appears Four Times
+
+`Stop` comes from `os_base_destroy()` at the end of `main`. We expect it once. In `main_process`, a child does this after its work:
+
+```c
+            return;
+```
+
+This `return` leaves the function `main_process`. It does not end the process. The child comes back into `main` and runs the rest of it: `myPrintf(NULL)`, `sleep(5)`, and `os_base_destroy()`. So the parent and the three children each print `Stop`.
+
+In `3.c`, the same `return 0;` stood directly in `main`, and there it did end the child. A `return` ends a process only when it returns from `main`.
+
+### Experiment 1: One Call for One Line
+
+The guard protects one call of `myPrintf`. So we give it the whole sentence in one call. We replace the 14 lines in `printed` with one line:
+
+```c
+void *printed(void *num)
+{
+    myPrintf("Toto je volanie viacerich printov cislo (%d)\n", *(int*)num);
+}
+```
+
+```bash
+make
+script -q -c "./8.exe 3" /dev/null | grep -a -v "myPrintf: os_sem"
+```
+
+```text
+Start
+>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+main_thread
+Toto je volanie viacerich printov cislo (0)
+Toto je volanie viacerich printov cislo (1)
+Toto je volanie viacerich printov cislo (2)
+main_process
+Toto je volanie viacerich printov cislo (0)
+Toto je volanie viacerich printov cislo (1)
+Toto je volanie viacerich printov cislo (2)
+Stop
+Stop
+Stop
+```
+
+The lines of the threads are whole now. One call is one critical section, so one line is one critical section. We take a fresh copy:
+
+```bash
+cp /public/priklady/procesy/8.c .
+```
+
+### Experiment 2: `fork()` Copies the Buffer Too
+
+In `main`, there are two groups of lines that are switched off. They test what happens to text that is waiting in a buffer when `fork()` comes. We do the same test with the normal `printf`, in a program that is small enough to read at once. With `vim 9.c`, we write:
+
+```c
+#include <stdio.h>
+#include <unistd.h>
+
+int main()
+{
+    printf("before fork");
+    fork();
+    printf(" after fork\n");
+    return 0;
+}
+```
+
+```bash
+make
+./9.exe
+```
+
+```text
+before fork after fork
+before fork after fork
+```
+
+The program prints `before fork` once, before the child exists, and still we see it twice. The text has no newline, so it is still waiting in the buffer when `fork()` comes. `fork()` copies the buffer with everything else. Now two processes hold `before fork`, and each of them writes it later.
+
+We add a newline to the first text and remove the space from the second one:
+
+```c
+    printf("before fork\n");
+    fork();
+    printf("after fork\n");
+```
+
+```bash
+make
+./9.exe
+```
+
+```text
+before fork
+after fork
+after fork
+```
+
+On the terminal, the newline empties the buffer before `fork()`, and `before fork` appears once. Now we send the same output through a pipe:
+
+```bash
+./9.exe | cat
+```
+
+```text
+before fork
+after fork
+before fork
+after fork
+```
+
+Through a pipe, `before fork` appears twice again. `printf` writes at every newline **only when the output is a terminal**. When the output is a pipe or a file, it keeps collecting, so the text is still in the buffer at the moment of `fork()`. This is the reason why we could not simply put `| grep` after `./8.exe 3`.
+
+The safe way is to empty the buffer ourselves before `fork()`:
+
+```c
+    printf("before fork\n");
+    fflush(stdout);
+    fork();
+    printf("after fork\n");
+```
+
+```bash
+make
+./9.exe | cat
+```
+
+```text
+before fork
+after fork
+after fork
+```
+
+Now we can read the lines that are switched off in `main` of `8.c`. They are this same test, written with `myPrintf`: `Pred forkom` with and without a newline, and `myPrintf(NULL)` in the role of `fflush(stdout)`. The test `isatty(1)` in step 6 of `myPrintf` copies the rule that we have just seen: write at a newline only when the output is a terminal.
+
+```bash
+rm 9.c 9.exe
+```
+
+### Experiment 3: The Mistake in the Program
+
+In our first run, random characters stood in front of some lines, and the lines of `<` were missing. The reason is in these two lines of `myPrintf`:
+
+```c
+    assert(buf = realloc(buf, new_buf_size));
+    strcat(buf, local_buf);
+```
+
+When `buf` is empty, `realloc` gives us new memory. This memory is not clean: it still holds whatever was there before. `strcat` adds our text **after** that old content. So the old content is printed first, and the end of our own text does not fit any more.
+
+The repair is to make the new memory an empty text first:
+
+```c
+    int was_empty = (buf == NULL);
+    assert(buf = realloc(buf, new_buf_size));
+    if (was_empty)
+        buf[0] = 0;
+    strcat(buf, local_buf);
+```
+
+A few lines below, there is a second small thing. The call `write` sends one byte too many, the invisible mark at the end of the text. This is the byte that made us use `grep -a`. We change `new_buf_size` to `strlen(buf)`:
+
+```c
+        write(1, buf, strlen(buf));
+```
+
+```bash
+make
+script -q -c "./8.exe 3" /dev/null | grep -a -v "myPrintf: os_sem"
+```
+
+```text
+Start
+>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+main_thread
+Toto Toto je je Toto je volanievolanievolanie   viacerichviacerich  printovprintovviacerich   cislocisloprintov   (2)(0)cislo
+
+ (1)
+<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+main_process
+Toto je volanie viacerich printov cislo (0)
+<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+Toto je volanie viacerich printov cislo (1)
+Toto je volanie viacerich printov cislo (2)
+Stop
+Stop
+```
+
+The random characters are gone, and all the lines of `<` and `>` are here. The words of the threads are still mixed. That was never the mistake. It is the lesson of the program.
+
+A mistake with memory in C often gives random results like these, and they can change from run to run. We take a fresh copy and build again:
+
+```bash
+cp /public/priklady/procesy/8.c .
+make
+```
+
+### What We Learned
+
+- A buffer collects text and writes it later. `printf` writes at a newline only when the output is a terminal.
+- Threads share one buffer. A guard around each call keeps the buffer safe, but it does not keep the lines whole. The critical section must cover everything that belongs together.
+- Processes each have a copy of the buffer, so their lines stay whole.
+- `fork()` copies text that is still waiting in a buffer, and then the text appears twice. We empty the buffer with `fflush(stdout)` before `fork()`.
+- A `return` ends a process only when it returns from `main`.
 
 [Back to top](#table-of-contents)
 
@@ -4258,7 +4714,60 @@ make
 
 ## 18. Common Mistakes
 
-> **Planned.** One table: what we typed, what went wrong, and the fix.
+Each row is a mistake that we met in this lab, with the section where we saw it.
+
+### Signals and Scripts
+
+| What we did | What happened | What to do | Section |
+|---|---|---|---|
+| Started `./nekoncim.sh` straight after copying. | `Permission denied`: the copy has no execute permission. | `chmod +x nekoncim.sh` | [2](#2-getting-the-sample-files) |
+| Typed `kill` and waited for a report. | Nothing appeared. Bash reports an ended job only with the next prompt. | Press Enter once more. | [1](#1-signals-in-one-page) |
+| Sent `SIGUSR1` to a program that does not catch it. | The default action ended the program. | Send it only to a program that has a handler for it. | [1](#1-signals-in-one-page) |
+| Pressed Ctrl+C to end `nekoncim.sh`. | The script caught `SIGINT` and continued. | Ctrl+Z, then `kill %1`. | [3](#3-script-1-a-script-that-refuses-to-stop-nekoncimsh) |
+| Sent a signal to a stopped script. | No answer. A stopped process cannot run its handler. | Continue it with `fg` or `bg`. | [3](#3-script-1-a-script-that-refuses-to-stop-nekoncimsh) |
+| Wrote `trap '...' SIGKILL`. | No error, and no effect. `SIGKILL` cannot be caught. | Nothing. This is a rule of Linux. | [3](#3-script-1-a-script-that-refuses-to-stop-nekoncimsh) |
+| Waited for a signal with a plain `sleep infinity`. | The handler never ran. Bash runs a handler only between two commands. | `sleep infinity &` followed by `wait`. | [4](#4-script-2-a-number-on-request-losovacsh) |
+| Ended `losovac.sh` with Ctrl+C, `kill PID`, or `kill -9 PID`. | Its `sleep infinity` stayed as an orphan. | `kill %1`, and check with `ps -f`. | [4](#4-script-2-a-number-on-request-losovacsh) |
+| Used `kill -9` as the first choice. | No handler ran, also not the one for `EXIT`. A PID file and a `sleep` stayed behind. | Send `SIGTERM` first: a plain `kill`. | [6](#6-practice-tasks-a-pid-file-and-cleanup) |
+| Typed `kill %1` when the job had ended. | `no such job`, but child processes were still running. | Find the PIDs with `ps -f` and use them. | [5](#5-script-3-one-script-signals-another-vyberacsh) |
+| Sent a signal to a script just after starting it. | The script had not reached its `trap` line, and the default action ended it. | Give the script time to get ready. | [5](#5-script-3-one-script-signals-another-vyberacsh) |
+| Wrote `killall "sleep infinity"`. | Nothing was found. `killall` wants the name of the program only. | `killall sleep` | [5](#5-script-3-one-script-signals-another-vyberacsh) |
+
+### Building and Running
+
+| What we did | What happened | What to do | Section |
+|---|---|---|---|
+| Changed a `.c` file and started the program. | The old program ran. | Run `make` after every change. | [7](#7-building-the-programs-with-make) |
+| Started the program after `make` reported an error. | The old program ran. A failed build leaves the old `.exe` in place. | Read the output of `make` first. | [7](#7-building-the-programs-with-make) |
+| Ran `./3.exe`, `./4.exe`, `./5.exe`, or `./8.exe` with no argument. | `Segmentation fault`. The program reads an argument that does not exist. | Give the number: `./3.exe 3` | [11](#11-program-3-many-child-processes-3c) |
+| Put `\| grep` after a program to filter its output. | The order of the lines changed, or text appeared twice. `printf` does not write at every newline into a pipe. | Know that a pipe is not a terminal. For `8.exe`, use `script`. | [17](#17-program-8-our-own-printf-8c) |
+
+### Processes
+
+| What we did | What happened | What to do | Section |
+|---|---|---|---|
+| Ended the child of `1.exe` and left the parent. | The child stayed in the listing as `<defunct>`, a zombie. | End the parent too, or use `kill %1` for both. | [9](#9-program-1-one-process-becomes-two-1c) |
+| Ended the parent of `1.exe` and left the child. | The child continued to run with `PPID` 1, an orphan. | End it by PID. | [9](#9-program-1-one-process-becomes-two-1c) |
+| Ran `./3.exe 3 x` and waited for the end. | The parent ended at once, and the children ran for ever. `jobs` and Ctrl+C could not reach them. | `kill` with their PIDs. | [11](#11-program-3-many-child-processes-3c) |
+| Removed the `return 0` of the child in `3.c`. | Every child created children of its own: 8 processes for the argument 3. | A child must end after its work. | [11](#11-program-3-many-child-processes-3c) |
+| Expected a change in a child to be visible in the parent. | The parent still had the old value. Each process has its own copy. | Use threads, or a tool made for sharing. | [10](#10-program-2-one-process-two-threads-2c) |
+| Printed text with no newline before `fork()`. | The text appeared twice. `fork()` copied the buffer. | `fflush(stdout)` before `fork()`. | [17](#17-program-8-our-own-printf-8c) |
+| Used an ordinary semaphore in a parent and its child. | The child waited for ever. Each process had its own copy of the semaphore. | A named semaphore, with `sem_open`. | [16](#16-program-7-a-semaphore-between-two-processes-7c) |
+| Pressed Ctrl+C while `7.exe` was running. | The file `/dev/shm/sem.guard` stayed behind. | `rm /dev/shm/sem.guard` | [16](#16-program-7-a-semaphore-between-two-processes-7c) |
+
+### Threads and Semaphores
+
+| What we did | What happened | What to do | Section |
+|---|---|---|---|
+| Tried to end one thread with `kill`. | The whole process ended, with all its threads. | Nothing. A signal from `kill` is for a process. | [10](#10-program-2-one-process-two-threads-2c) |
+| Left out `pthread_join`. | `main` returned, and the process ended before the thread had finished. | Wait for every thread with `pthread_join`. | [10](#10-program-2-one-process-two-threads-2c) |
+| Gave every thread `&i`. | All threads read the same variable while it was changing: wrong numbers. | Pass the value, or the address of an element that belongs to one thread only. | [12](#12-program-4-many-threads-one-shared-variable-4c) |
+| Trusted a program because its output looked right. | The numbers of `5.exe` were right only by luck, and a change of timing showed it. | Check the code, and not only one run. | [14](#14-program-5-a-semaphore-as-a-guard-5c) |
+| Started a guard semaphore at 0. | Every thread was blocked: deadlock. | Start value 1 for a guard, 0 for a signal. | [14](#14-program-5-a-semaphore-as-a-guard-5c) |
+| Started a guard semaphore at 2. | Two threads were in the critical section together. | Start value 1. | [14](#14-program-5-a-semaphore-as-a-guard-5c) |
+| Put slow work inside the critical section. | The threads ran one after another, and the program was slow. | Keep the critical section short. | [14](#14-program-5-a-semaphore-as-a-guard-5c) |
+| Forgot one up. | The threads that waited for it never ran, and others waited for them. | Every thread that waits needs an up from somewhere. | [15](#15-program-6-threads-in-a-fixed-order-6c) |
+| Guarded each small step and not the whole line. | The words of different threads were mixed in one line. | The critical section must cover everything that belongs together. | [17](#17-program-8-our-own-printf-8c) |
 
 [Back to top](#table-of-contents)
 
