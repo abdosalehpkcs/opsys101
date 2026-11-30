@@ -1980,13 +1980,273 @@ After that, `ps -f` shows only `-bash` and `ps -f`. Job 1 had two processes, and
 
 ## 9. Program 1: One Process Becomes Two (`1.c`)
 
-> **Planned.** Question: what does `fork()` do?
->
-> - Run `./1.exe`: two lines, two different PIDs. In each process the thread ID is the same as the PID.
-> - `fork()` returns twice: `0` in the child, the child's PID in the parent.
-> - Run it with any argument: both processes loop forever. `ps -eLf` and `ps aux --forest` show two processes, one the parent of the other.
-> - Kill the child first, then the parent. Then the other way round, and see who becomes the new parent.
-> - Why the prompt comes back before the child's last line.
+**Core idea:** `fork()` makes a copy of the running process. After the call there are two processes, and both run the same code. They can tell who is who only from the value that `fork()` returns.
+
+```c
+#include <stdio.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+//man syscall
+//man fork
+//man getpid
+
+#define gettid() syscall(SYS_gettid)
+
+int main (int argc, char * argcv[])
+{
+    int indefinite = argc > 1;
+    pid_t pid = fork(); 
+    if (pid == 0)
+    {
+        do {
+            printf("executing child:  pid - %d; tid - %ld\n", getpid(), gettid());
+            sleep(3);
+        } while(indefinite);
+    }
+    else
+    {
+        do {
+            printf("executing parent: pid - %d; tid - %ld\n", getpid(), gettid());
+            sleep(2);
+        } while(indefinite);
+    }
+
+    return 0;
+}
+```
+
+### Run It
+
+```bash
+cd ~/lab8/procesy
+./1.exe
+```
+
+```text
+executing parent: pid - 4020; tid - 4020
+executing child:  pid - 4021; tid - 4021
+```
+
+We started one program and got two lines from two different processes, with the PIDs 4020 and 4021. In each line, `tid` is the same number as `pid`. Each process has one thread, and [section 8](#8-seeing-processes-and-threads-with-ps) told us that the first thread has the same ID as its process.
+
+### Anatomy
+
+| Part | What it does |
+|---|---|
+| `#define gettid() syscall(SYS_gettid)` | Gives a short name to a request: ask Linux for the ID of the current thread. `getpid()` asks for the ID of the process. |
+| `int indefinite = argc > 1;` | `argc` counts the words on the command line, and the name of the program is one of them. With no argument, `argc` is 1 and `indefinite` is 0. With any argument, `indefinite` is 1. |
+| `pid_t pid = fork();` | Creates the second process. |
+| `if (pid == 0) { ... }` | The part for the child. |
+| `else { ... }` | The part for the parent. |
+| `do { ... } while(indefinite);` | Runs the body once. It repeats the body for ever only when `indefinite` is 1. |
+| `sleep(3)` and `sleep(2)` | The child waits three seconds, the parent two. |
+
+### What `fork()` Does
+
+```text
+             one process (4020)
+                     │
+              pid = fork();
+           ┌─────────┴──────────┐
+     parent (4020)         child (4021)
+     pid is 4021           pid is 0
+     runs the else part    runs the if part
+```
+
+Before `fork()` there is one process. `fork()` creates a second one, the **child**, as a copy of the first one, the **parent**. The child has the same code and the same variables with the same values. It continues at the same place: just after `fork()`.
+
+There is one difference between the two, and `man fork` describes it:
+
+```text
+On success, the PID of the child process is returned in the parent, and 0 is returned in the child.
+```
+
+So the program calls `fork()` once, and `fork()` returns twice, once in each process. The `if` then sends each process to its own part of the code.
+
+### Experiment 1: See `fork()` Return Twice
+
+With `vim 1.c`, we add one line before `fork()` and one line after it:
+
+```c
+    printf("before fork: I am %d\n", getpid());
+    pid_t pid = fork(); 
+    printf("after fork:  I am %d, fork returned %d\n", getpid(), pid);
+```
+
+```bash
+make
+./1.exe
+```
+
+```text
+building 1.exe
+before fork: I am 4046
+after fork:  I am 4046, fork returned 4047
+executing parent: pid - 4046; tid - 4046
+after fork:  I am 4047, fork returned 0
+executing child:  pid - 4047; tid - 4047
+```
+
+- The `before` line appears **once**. At that moment, only one process existed.
+- The `after` line appears **twice**. One line of code ran in two processes.
+- The parent, 4046, got 4047 from `fork()`, which is the PID of the child. The child, 4047, got 0.
+
+We take a fresh copy of the file before we continue:
+
+```bash
+cp /public/priklady/procesy/1.c .
+make
+```
+
+### The Prompt Comes Back Too Early
+
+The command `time` runs a program and then prints how long it took. The line `real` is the time on the clock:
+
+```bash
+time ./1.exe
+```
+
+```text
+executing parent: pid - 4024; tid - 4024
+executing child:  pid - 4025; tid - 4025
+
+real	0m2.003s
+user	0m0.000s
+sys	0m0.003s
+```
+
+The child sleeps for three seconds, but the command is finished after two. Our shell waits only for the process that it started, and that is the parent. The parent ends after its `sleep(2)`. It does not wait for its child.
+
+We run the program again, and as soon as the prompt comes back, we look for the child:
+
+```bash
+./1.exe
+ps -f
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     3954    3948  0 22:38 pts/2    00:00:00 -bash
+student     4021       1  0 22:38 pts/2    00:00:00 ./1.exe
+student     4022    3954  0 22:38 pts/2    00:00:00 ps -f
+```
+
+The child, 4021, is still alive for one more second. Its parent has ended, so its `PPID` is 1. It is an orphan, like the `sleep infinity` in [section 4](#4-script-2-a-number-on-request-losovacsh). One second later, a second `ps -f` does not show it any more.
+
+### Run Forever and Look
+
+With an argument, both processes stay in their loops:
+
+```bash
+./1.exe x &
+```
+
+```text
+[1] 4026
+executing parent: pid - 4026; tid - 4026
+executing child:  pid - 4027; tid - 4027
+executing parent: pid - 4026; tid - 4026
+executing child:  pid - 4027; tid - 4027
+executing parent: pid - 4026; tid - 4026
+executing child:  pid - 4027; tid - 4027
+executing parent: pid - 4026; tid - 4026
+```
+
+A parent line comes every two seconds and a child line every three seconds. Each process runs its own loop at its own speed.
+
+```bash
+ps -f --forest
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     3954    3948  0 22:38 pts/2    00:00:00 -bash
+student     4026    3954  0 22:38 pts/2    00:00:00  \_ ./1.exe x
+student     4027    4026  0 22:38 pts/2    00:00:00  |   \_ ./1.exe x
+student     4028    3954  0 22:38 pts/2    00:00:00  \_ ps -f --forest
+```
+
+Both processes have the same name, `./1.exe x`, because the child is a copy of the parent. `ps -Lf` shows `NLWP` 1 for both.
+
+### End the Child First
+
+Parent and child are two separate processes, so we can end one of them and leave the other one alive. We start with the child:
+
+```bash
+kill 4027
+ps -f --forest
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     3954    3948  0 22:38 pts/2    00:00:00 -bash
+student     4026    3954  0 22:38 pts/2    00:00:00  \_ ./1.exe x
+student     4027    4026  0 22:38 pts/2    00:00:00  |   \_ [1.exe] <defunct>
+student     4030    3954  0 22:38 pts/2    00:00:00  \_ ps -f --forest
+```
+
+The parent continues to print its lines. The child does not run any more, but its line is still in the listing, with the name in brackets and the word `<defunct>`. A process in this state is called a **zombie**.
+
+A zombie has ended. It uses no memory and no CPU time. Only its line in the list of processes is left, because Linux keeps the result of an ended child until the parent asks for it. Our parent never asks.
+
+Now we end the parent too:
+
+```bash
+kill 4026
+```
+
+```text
+[1]+  Terminated              ./1.exe x
+```
+
+After that, `ps -f` shows neither of them. When the parent ended, process 1 became the new parent of the zombie and collected it.
+
+### End the Parent First
+
+We start `./1.exe x &` again. This time the parent has the PID 4032 and the child 4033, and we end the parent:
+
+```bash
+kill 4032
+```
+
+```text
+[1]+  Terminated              ./1.exe x
+executing child:  pid - 4033; tid - 4033
+executing child:  pid - 4033; tid - 4033
+```
+
+Bash reports that the job has ended, and `jobs` prints nothing. But the child still prints a line every three seconds.
+
+```bash
+ps -f
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     3954    3948  0 22:38 pts/2    00:00:00 -bash
+student     4033       1  0 22:38 pts/2    00:00:00 ./1.exe x
+student     4034    3954  0 22:38 pts/2    00:00:00 ps -f
+```
+
+The child is an orphan with `PPID` 1. There is no job any more, so `kill %1` cannot help. We use the PID:
+
+```bash
+kill 4033
+```
+
+| We end first | What we see | The name for it |
+|---|---|---|
+| The child | The child stays in the listing as `<defunct>`, until the parent ends. | Zombie |
+| The parent | The child continues to run, with `PPID` 1. | Orphan |
+
+`kill %1` avoids both problems. As we saw in section 8, it ends the parent and the child together.
+
+### What We Learned
+
+- `fork()` is called once and returns twice. The child is a copy of the parent. `fork()` returns 0 in the child and the PID of the child in the parent.
+- Parent and child are separate processes. Each has its own PID and runs at its own speed, and each can be ended without the other.
+- When a parent does not wait for its child, we get an orphan (the parent ends first) or a zombie (the child ends first).
 
 [Back to top](#table-of-contents)
 
@@ -1994,13 +2254,276 @@ After that, `ps -f` shows only `-bash` and `ps -f`. Job 1 had two processes, and
 
 ## 10. Program 2: One Process, Two Threads (`2.c`)
 
-> **Planned.** Question: how is a thread different from a child process?
->
-> - Run `./2.exe`: the same PID on both lines, but two different thread IDs.
-> - `ps -eLf` shows one PID on two lines, with `NLWP` 2.
-> - One `kill` ends both threads, because they live in one process.
-> - The variable `indefinite` is set after the thread starts, and the thread still sees it. Threads share memory. In `1.c` the child has its own copy.
-> - Experiment: remove `pthread_join` and measure with `time`.
+**Core idea:** `pthread_create()` starts a second thread inside the same process. The new thread does not get a copy of anything. It works with the same memory as the first thread.
+
+```c
+#include <pthread.h>
+#include <stdio.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+//man pthread_create
+
+#define gettid() syscall(SYS_gettid)
+int indefinite;
+
+void* child(void *args)
+{
+    do {
+        printf("executing child: pid - %d tid - %ld\n", getpid(), gettid());
+        sleep(3);
+    } while(indefinite);
+}
+
+int main (int argc, char * argcv[])
+{
+    pthread_t p1;
+    pthread_create(&p1, NULL, child, NULL);
+    indefinite = argc > 1;
+
+    do {
+        printf("executing parent: pid - %d tid - %ld\n", getpid(), gettid());
+        sleep(2);
+    } while(indefinite);
+
+    pthread_join(p1, NULL);
+
+    return 0;
+}
+```
+
+### Run It
+
+```bash
+./2.exe
+```
+
+```text
+executing parent: pid - 4133 tid - 4133
+executing child: pid - 4133 tid - 4134
+```
+
+The output looks almost the same as the output of `1.exe`. The difference is in the numbers:
+
+| | `1.exe` | `2.exe` |
+|---|---|---|
+| `pid` in the two lines | Different: 4020 and 4021. | **The same**: 4133 and 4133. |
+| `tid` in the two lines | Different, and each one is equal to its own `pid`. | Different: 4133 and 4134. Only the first one is equal to the `pid`. |
+
+There is only one process here. The words `parent` and `child` in the output are just labels. From now on we say **main thread** for the one that runs `main`, and **second thread** for the one that runs `child`.
+
+### Anatomy
+
+| Part | What it does |
+|---|---|
+| `int indefinite;` | A **global** variable, because it is written outside every function. In `1.c` it was a local variable inside `main`. This difference becomes important in Experiment 1. |
+| `void* child(void *args)` | The function that the new thread runs. A thread function must have this form: it takes one pointer and returns one pointer. |
+| `pthread_t p1;` | A variable that will hold the ID of the new thread. |
+| `pthread_create(&p1, NULL, child, NULL);` | Starts a new thread, which runs the function `child`. |
+| `indefinite = argc > 1;` | Sets the global variable. This happens **after** the new thread has started. |
+| `pthread_join(p1, NULL);` | Waits until the thread `p1` has finished. |
+
+`pthread_create` has four arguments:
+
+```text
+pthread_create(&p1, NULL, child, NULL);
+               │    │     │      └── the argument that child() receives; none here
+               │    │     └───────── the function that the new thread runs
+               │    └─────────────── special settings; NULL means the usual ones
+               └──────────────────── where to store the ID of the new thread
+```
+
+Here we see the first difference from `fork()`. After `fork()`, the new process continues at the same place as the parent. After `pthread_create()`, the new thread starts at the beginning of the function that we name.
+
+### Run Forever and Look
+
+```bash
+./2.exe x &
+ps -Lf
+```
+
+```text
+UID          PID    PPID     LWP  C NLWP STIME TTY          TIME CMD
+student     4067    4061    4067  0    1 22:39 pts/2    00:00:00 -bash
+student     4137    4067    4137  0    2 22:39 pts/2    00:00:00 ./2.exe x
+student     4137    4067    4138  0    2 22:39 pts/2    00:00:00 ./2.exe x
+student     4139    4067    4139  0    1 22:39 pts/2    00:00:00 ps -Lf
+```
+
+```bash
+pstree -p $$
+```
+
+```text
+bash(4067)-+-2.exe(4137)---{2.exe}(4138)
+           `-pstree(4140)
+```
+
+The program prints `tid - 4137` and `tid - 4138` in its own lines. These are exactly the numbers in the `LWP` column and in the tree.
+
+### A Signal Goes to the Whole Process
+
+In `1.exe`, we could end the child and leave the parent alive. We try the same here. We send a signal to the ID of the second thread, 4138:
+
+```bash
+kill 4138
+```
+
+```text
+[1]+  Terminated              ./2.exe x
+```
+
+After that, `ps -Lf` shows neither of the two lines. The whole program has ended. A signal that we send with `kill` is always for a **process**, and not for one thread. The default action of `SIGTERM` ends the process, and all its threads end with it.
+
+### Experiment 1: Who Sees the Change?
+
+This experiment shows the most important difference between a process and a thread. We make the same small change in `1.c` and in `2.c`: a global variable `value`, which only the child changes.
+
+In `1.c`, we add one line above `main`, and we change the two loops:
+
+```c
+int value = 0;
+```
+
+```c
+        do {
+            value = value + 1;
+            printf("executing child:  pid - %d; tid - %ld; value - %d\n", getpid(), gettid(), value);
+            sleep(3);
+        } while(indefinite);
+```
+
+```c
+        do {
+            printf("executing parent: pid - %d; tid - %ld; value - %d\n", getpid(), gettid(), value);
+            sleep(2);
+        } while(indefinite);
+```
+
+In `2.c`, we do the same: `int value = 0;` under `int indefinite;`, the line `value = value + 1;` in the loop of `child`, and `value - %d` with `value` in both `printf` lines.
+
+```bash
+make
+./1.exe x &
+```
+
+We watch for seven seconds and end it with `kill %1`:
+
+```text
+executing parent: pid - 4185; tid - 4185; value - 0
+executing child:  pid - 4186; tid - 4186; value - 1
+executing parent: pid - 4185; tid - 4185; value - 0
+executing child:  pid - 4186; tid - 4186; value - 2
+executing parent: pid - 4185; tid - 4185; value - 0
+executing child:  pid - 4186; tid - 4186; value - 3
+executing parent: pid - 4185; tid - 4185; value - 0
+```
+
+```bash
+./2.exe x &
+```
+
+Again we watch for seven seconds and end it with `kill %1`:
+
+```text
+executing parent: pid - 4187 tid - 4187 value - 0
+executing child: pid - 4187 tid - 4188 value - 1
+executing parent: pid - 4187 tid - 4187 value - 1
+executing child: pid - 4187 tid - 4188 value - 2
+executing parent: pid - 4187 tid - 4187 value - 2
+executing child: pid - 4187 tid - 4188 value - 3
+executing parent: pid - 4187 tid - 4187 value - 3
+```
+
+- **Two processes:** the child counts 1, 2, 3, but the parent prints 0 every time. The child counts in its own copy of `value`. The parent never sees it.
+- **Two threads:** the main thread prints 1, 2, 3 after the second thread. There is only one `value`, and both threads use it.
+
+```text
+1.exe: two processes                       2.exe: one process
+
+┌──────────────┐   ┌──────────────┐        ┌───────────────────────────────┐
+│ parent       │   │ child        │        │           value = 3           │
+│ value = 0    │   │ value = 3    │        │  main thread    second thread │
+└──────────────┘   └──────────────┘        └───────────────────────────────┘
+```
+
+This also explains one detail of the original `2.c`. The line `indefinite = argc > 1;` comes **after** `pthread_create`, and the second thread still sees the new value, because `indefinite` is global and shared. In `1.c`, the variable is set **before** `fork()`, so the child gets the right value in its copy.
+
+Shared memory is useful, because threads can work together on the same data. It is also dangerous, because two threads can change the same data at the same moment. [Section 12](#12-program-4-many-threads-one-shared-variable-4c) shows what goes wrong then.
+
+### Experiment 2: What `pthread_join` Is For
+
+We take fresh copies of both files:
+
+```bash
+cp /public/priklady/procesy/1.c /public/priklady/procesy/2.c .
+```
+
+In `2.c`, we add one line at the end of the function `child`, under the loop:
+
+```c
+    } while(indefinite);
+    printf("child: finished\n");
+```
+
+```bash
+make
+time ./2.exe
+```
+
+```text
+executing parent: pid - 4152 tid - 4152
+executing child: pid - 4152 tid - 4153
+child: finished
+
+real	0m3.003s
+user	0m0.000s
+sys	0m0.002s
+```
+
+The second thread finishes its `sleep(3)` and prints its last line. The program takes three seconds. Now we switch off the line with `pthread_join`:
+
+```c
+    //pthread_join(p1, NULL);
+```
+
+```bash
+make
+time ./2.exe
+```
+
+```text
+executing parent: pid - 4164 tid - 4164
+executing child: pid - 4164 tid - 4165
+
+real	0m2.002s
+user	0m0.000s
+sys	0m0.003s
+```
+
+The line `child: finished` is missing, and the program is one second shorter. The main thread finished its `sleep(2)` and returned from `main`. **When `main` returns, the whole process ends, with all its threads.** At that moment the second thread was in the middle of its `sleep(3)`. It never reached its last line.
+
+`pthread_join` prevents this: the main thread waits until the second thread has finished.
+
+We compare this with `1.exe` once more. There, the parent also ended after two seconds, and the child continued alone as an orphan. A thread cannot do that. It cannot live without its process.
+
+We take a fresh copy of `2.c` and build again:
+
+```bash
+cp /public/priklady/procesy/2.c .
+make
+```
+
+### What We Learned
+
+| | A child process, from `fork()` | A thread, from `pthread_create()` |
+|---|---|---|
+| Where it starts | At the line after `fork()`. | At the beginning of the function that we name. |
+| PID | A new one. | The same as the main thread. |
+| Memory | Its own copy. | Shared with the other threads. |
+| A signal | Reaches one process. | Reaches the process, and so all its threads. |
+| When its creator ends | It continues, as an orphan. | It ends too. |
+| How the creator waits for it | With the function `wait()`, which `1.c` does not use. | With `pthread_join()`. |
 
 [Back to top](#table-of-contents)
 
