@@ -1505,12 +1505,267 @@ With `kill -9 $tmp`, as in the original script, step 3 would not happen.
 
 ## 7. Building the Programs with `make`
 
-> **Planned.** Question: how do eight `.c` files become eight programs with one command?
->
-> - `gcc` comes from the package `build-essential`.
-> - Read the `Makefile` line by line: `wildcard`, `patsubst`, the rule `%.exe : %.c os_base.c os_base.h`, `$@` and `$<`, `-lpthread`, `.PHONY`.
-> - Run `make`, look at the new `.exe` files.
-> - Change one file and run `make` again: only that file is built. Run `make clean`.
+**Core idea:** the second part of the lab uses C programs. A `.c` file is only text. Before we can run it, a compiler must translate it into a program. We have eight files, so we let the tool `make` do all the work with one command.
+
+### What We Need
+
+We need two tools: the compiler `gcc` and `make`. We check that both are installed:
+
+```bash
+which gcc make
+gcc --version | head -1
+```
+
+```text
+/usr/bin/gcc
+/usr/bin/make
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+```
+
+When `which` prints nothing, the tools are missing. They come with the package `build-essential` from Lab 2:
+
+```bash
+sudo apt-get update
+sudo apt-get install build-essential
+```
+
+### Run It
+
+```bash
+cd ~/lab8/procesy
+make
+ls
+```
+
+```text
+building 1.exe
+building 2.exe
+building 3.exe
+building 4.exe
+building 5.exe
+building 6.exe
+building 7.exe
+building 8.exe
+1.c    2.c    3.c    4.c    5.c    6.c    7.c    8.c    Makefile   os_base.h
+1.exe  2.exe  3.exe  4.exe  5.exe  6.exe  7.exe  8.exe  os_base.c
+```
+
+There are eight new files, one program for each `.c` file. We compare one pair:
+
+```bash
+ls -l 1.c 1.exe
+```
+
+```text
+-rw-r--r-- 1 student student   598 Nov 30 22:29 1.c
+-rwxr-xr-x 1 student student 16960 Nov 30 22:29 1.exe
+```
+
+The program has the execute permission `x`, and it is much bigger than its source text. The ending `.exe` is only a name that this `Makefile` chose. Linux does not need it, in the same way as it does not need `.sh` for scripts. We start a program like a script, for example `./1.exe`.
+
+### Anatomy
+
+`make` reads its instructions from the file `Makefile` in the current directory:
+
+```bash
+cat -n Makefile
+```
+
+```text
+     1	SOURCES = $(wildcard [1-9].c)
+     2	BINS = $(patsubst %.c, %.exe, $(SOURCES)) 
+     3	
+     4	%.exe : %.c os_base.c os_base.h
+     5		@echo "building $@"
+     6		@gcc os_base.c $< -lpthread -o $@
+     7	
+     8	.PHONY: all
+     9	all : $(BINS)
+    10		@
+    11	
+    12	.PHONY: clean
+    13	clean:
+    14		@rm *.exe
+```
+
+A `Makefile` has variables and **rules**. A rule has this form:
+
+```text
+target : the files that the target is made from
+	the command that makes the target
+```
+
+The command line must start with a Tab character, not with spaces.
+
+| Line | Part | What it does |
+|---|---|---|
+| 1 | `SOURCES = $(wildcard [1-9].c)` | A variable. `wildcard` finds all files that match the pattern: `1.c` to `8.c`. |
+| 2 | `BINS = $(patsubst %.c, %.exe, $(SOURCES))` | A second variable. It is the same list with `.c` replaced by `.exe`: `1.exe` to `8.exe`. These are the programs we want. |
+| 4 | `%.exe : %.c os_base.c os_base.h` | One rule for every program. `%` stands for the same name on both sides. So `3.exe` is made from `3.c`, `os_base.c`, and `os_base.h`. |
+| 5 | `@echo "building $@"` | Prints the message. `$@` is the target, for example `3.exe`. The `@` at the start hides the command itself, so we see only its output. |
+| 6 | `@gcc os_base.c $< -lpthread -o $@` | Compiles. `$<` is the first file after the colon, for example `3.c`. `-o $@` gives the name of the result. `-lpthread` adds the library for threads. |
+| 8 to 10 | `.PHONY: all` and `all : $(BINS)` | `all` is not a file, and `.PHONY` tells `make` so. The rule only says that every program in `BINS` must exist. `make` with no argument starts here. |
+| 12 to 14 | `.PHONY: clean`, `clean:` and `@rm *.exe` | `make clean` removes all the programs. |
+
+Because of the `@`, we never see the real `gcc` command. We ask `make` to show it:
+
+```bash
+make -n -B 1.exe
+```
+
+```text
+echo "building 1.exe"
+gcc os_base.c 1.c -lpthread -o 1.exe
+```
+
+`-n` means "print the commands and do not run them". `-B` means "act as if everything must be built". Now we see that every program is built from two files: its own `.c` file and `os_base.c`. This is why programs 5, 6, and 8 can use the helper functions from [section 13](#13-semaphores-and-the-helper-library-os_baseh-os_basec).
+
+### `make` Builds Only What Changed
+
+We run `make` a second time:
+
+```bash
+make
+```
+
+```text
+make: Nothing to be done for 'all'.
+```
+
+`make` compares the times of the files. It builds a program again only when one of its source files is newer than the program. The command `touch` sets the time of a file to "now", so `make` thinks that the file has changed:
+
+```bash
+touch 2.c
+make
+```
+
+```text
+building 2.exe
+```
+
+Only one program is built. Now we do the same with the helper file:
+
+```bash
+touch os_base.h
+make
+```
+
+```text
+building 1.exe
+building 2.exe
+building 3.exe
+building 4.exe
+building 5.exe
+building 6.exe
+building 7.exe
+building 8.exe
+```
+
+All eight are built, because line 4 of the `Makefile` says that every program is also made from `os_base.h`.
+
+In the next sections we often change a `.c` file. The order is always the same: we change the file, run `make`, and run the program. When we forget `make`, we run the old program.
+
+### One Program, All Programs, No Programs
+
+```bash
+make clean
+ls
+```
+
+```text
+1.c  2.c  3.c  4.c  5.c  6.c  7.c  8.c  Makefile  os_base.c  os_base.h
+```
+
+All programs are gone. We can build a single one by its name:
+
+```bash
+make 3.exe
+ls
+```
+
+```text
+building 3.exe
+1.c  2.c  3.c  3.exe  4.c  5.c  6.c  7.c  8.c  Makefile  os_base.c  os_base.h
+```
+
+A plain `make` then builds the seven programs that are missing.
+
+When we run `make clean` twice, the second run gives an error:
+
+```text
+rm: cannot remove '*.exe': No such file or directory
+make: *** [Makefile:14: clean] Error 1
+```
+
+Nothing is broken: there was simply nothing to remove. The last line shows how `make` reports a problem. `Makefile:14` is the line of the command that failed, `clean` is the target, and `Error 1` is the exit status of that command.
+
+### Experiment: A Ninth Program
+
+The pattern `[1-9].c` in line 1 also matches a file `9.c`. We test it. With `vim 9.c`, we write a small program of our own:
+
+```c
+#include <stdio.h>
+
+int main()
+{
+    printf("hello from 9.c\n");
+    return 0;
+}
+```
+
+```bash
+make
+./9.exe
+```
+
+```text
+building 9.exe
+hello from 9.c
+```
+
+We did not change the `Makefile`. The rule in line 4 works for every file whose name fits the pattern.
+
+### Experiment: A Mistake in the Code
+
+Sooner or later we will make a typing mistake in a `.c` file, so we look at one now. In `9.c`, we delete the `;` after `return 0` and run `make`:
+
+```text
+building 9.exe
+9.c: In function 'main':
+9.c:6:13: error: expected ';' before '}' token
+    6 |     return 0
+      |             ^
+      |             ;
+    7 | }
+      | ~
+make: *** [Makefile:6: 9.exe] Error 1
+```
+
+The compiler tells us the place and the problem. `9.c:6:13` means file `9.c`, line 6, column 13. The last line comes from `make`: the build of `9.exe` failed, and `make` stopped.
+
+One detail is easy to miss:
+
+```bash
+ls 9*
+```
+
+```text
+9.c  9.exe
+```
+
+The file `9.exe` still exists. It is the program from the last build that worked. If we start `./9.exe` now, we run the **old** version, and it looks as if our change had no effect. So we always read the output of `make` before we run the program.
+
+We do not need the ninth program any more:
+
+```bash
+rm 9.c 9.exe
+```
+
+### What We Learned
+
+- `make` reads the `Makefile` and builds every `N.exe` from `N.c` and `os_base.c`.
+- `make` builds again only what has changed.
+- After every change in a `.c` file, we run `make`, read its output, and only then run the program.
 
 [Back to top](#table-of-contents)
 
@@ -1518,11 +1773,206 @@ With `kill -9 $tmp`, as in the original script, step 3 would not happen.
 
 ## 8. Seeing Processes and Threads with `ps`
 
-> **Planned.** Question: how do we see a parent, a child, and a thread?
->
-> - `ps -eLf`: the columns `PID`, `PPID`, `LWP`, and `NLWP`. One line per thread.
-> - `ps aux --forest`: the tree of parents and children.
-> - How we use them in the next sections: start a program with `&`, look, then end it.
+**Core idea:** in the next sections, our programs create new processes and new threads. `ps` can show both, when we ask for the right columns. We learn to read these columns now, on two programs that we study in detail later.
+
+First we need two words:
+
+- A **process** is a running program. It has its own memory and its own PID.
+- A **thread** is one line of work inside a process. Every process has at least one thread. A process can start more threads, and all of them live in the same process and share its memory.
+
+### Start Two Programs
+
+```bash
+cd ~/lab8/procesy
+./1.exe x > /dev/null &
+./2.exe x > /dev/null &
+jobs -l
+```
+
+```text
+[1] 3796
+[2] 3798
+[1]-  3796 Running                 ./1.exe x > /dev/null &
+[2]+  3798 Running                 ./2.exe x > /dev/null &
+```
+
+For now, we need to know only three things about these programs:
+
+- `1.exe` creates a second **process**.
+- `2.exe` creates a second **thread**.
+- With any argument, here `x`, both run until we end them.
+
+Both programs print a line every few seconds. `> /dev/null` throws that output away, so that our screen stays clean.
+
+### `ps -f`: Processes and Their Parents
+
+```bash
+ps -f
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     3730    3724  0 22:32 pts/1    00:00:00 -bash
+student     3796    3730  0 22:32 pts/1    00:00:00 ./1.exe x
+student     3797    3796  0 22:32 pts/1    00:00:00 ./1.exe x
+student     3798    3730  0 22:32 pts/1    00:00:00 ./2.exe x
+student     3800    3730  0 22:32 pts/1    00:00:00 ps -f
+```
+
+We started two programs, but we see three lines for them.
+
+- `./1.exe x` appears twice. Process 3796 is a child of our shell. Process 3797 has `PPID` 3796, so it is the process that `1.exe` created.
+- `./2.exe x` appears once. Its second thread is not visible here, because `ps -f` prints one line for each **process**.
+
+### `ps -Lf`: One Line for Each Thread
+
+The option `-L` adds the threads:
+
+```bash
+ps -Lf
+```
+
+```text
+UID          PID    PPID     LWP  C NLWP STIME TTY          TIME CMD
+student     3730    3724    3730  0    1 22:32 pts/1    00:00:00 -bash
+student     3796    3730    3796  0    1 22:32 pts/1    00:00:00 ./1.exe x
+student     3797    3796    3797  0    1 22:32 pts/1    00:00:00 ./1.exe x
+student     3798    3730    3798  0    2 22:32 pts/1    00:00:00 ./2.exe x
+student     3798    3730    3799  0    2 22:32 pts/1    00:00:00 ./2.exe x
+student     3801    3730    3801  0    1 22:32 pts/1    00:00:00 ps -Lf
+```
+
+There are two new columns:
+
+| Column | Meaning |
+|---|---|
+| `LWP` | The ID of the thread. Linux calls a thread a *light-weight process*, and that gives the three letters. |
+| `NLWP` | The number of threads in this process. |
+
+Now `./2.exe x` has two lines. Both lines have the same `PID`, 3798, and different `LWP` values, 3798 and 3799. `NLWP` is 2. This is **one process with two threads**.
+
+`./1.exe x` also has two lines, but with two different `PID` values, and `NLWP` is 1 in each. These are **two processes with one thread each**.
+
+| Program | `PID` | `LWP` | `NLWP` | What it is |
+|---|---|---|---|---|
+| `1.exe` | 3796 and 3797 | The same as the `PID`. | 1 | Two processes, each with one thread. |
+| `2.exe` | 3798 on both lines | 3798 and 3799 | 2 | One process with two threads. |
+
+The first thread of a process always has an `LWP` equal to the `PID`. We can see this in every line with `NLWP` 1.
+
+### `ps -eLf`: The Whole System
+
+`ps -Lf` shows only the processes of our terminal. The option `-e` shows **every** process on the system:
+
+```bash
+ps -eLf
+```
+
+On a busy system this listing is long. We keep the header line and the lines of our programs with `grep`:
+
+```bash
+ps -eLf | grep -E 'PID|exe'
+```
+
+```text
+UID          PID    PPID     LWP  C NLWP STIME TTY          TIME CMD
+student     3796    3730    3796  0    1 22:32 pts/1    00:00:00 ./1.exe x
+student     3797    3796    3797  0    1 22:32 pts/1    00:00:00 ./1.exe x
+student     3798    3730    3798  0    2 22:32 pts/1    00:00:00 ./2.exe x
+student     3798    3730    3799  0    2 22:32 pts/1    00:00:00 ./2.exe x
+student     3804    3730    3804  0    1 22:32 pts/1    00:00:00 grep -E PID|exe
+```
+
+The pattern `PID|exe` keeps the lines that contain `PID`, which is the header, or `exe`. The last line is `grep` itself, because its own command also contains these words.
+
+We need `-e` in two cases: when we look from a second terminal, and when a process has lost its terminal.
+
+### `--forest`: The Family Tree
+
+In [section 5](#5-script-3-one-script-signals-another-vyberacsh), we followed the `PPID` column and drew the family by hand. `ps` can draw it for us:
+
+```bash
+ps -f --forest
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     3730    3724  0 22:32 pts/1    00:00:00 -bash
+student     3796    3730  0 22:32 pts/1    00:00:00  \_ ./1.exe x
+student     3797    3796  0 22:32 pts/1    00:00:00  |   \_ ./1.exe x
+student     3798    3730  0 22:32 pts/1    00:00:00  \_ ./2.exe x
+student     3805    3730  0 22:32 pts/1    00:00:00  \_ ps -f --forest
+```
+
+Every child is drawn under its parent and moved to the right. The same option works with `ps aux`, which shows the whole system:
+
+```bash
+ps aux --forest
+```
+
+```text
+USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root           1  0.0  0.0  12020  4644 ?        Ss   14:07   0:00 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups
+root        3714  0.1  0.0  14576  6780 ?        Ss   22:32   0:00 sshd: student [priv]
+student     3724  0.4  0.0  14836  4664 ?        S    22:32   0:00  \_ sshd: student@pts/1
+student     3730  0.0  0.0   5016  3184 pts/1    Ss   22:32   0:00      \_ -bash
+student     3796  0.0  0.0   2680  1148 pts/1    S    22:32   0:00          \_ ./1.exe x
+student     3797  0.0  0.0   2680   724 pts/1    S    22:32   0:00          |   \_ ./1.exe x
+student     3798  0.0  0.0  10876  1268 pts/1    Sl   22:32   0:00          \_ ./2.exe x
+student     3806  0.0  0.0   7928  3032 pts/1    R+   22:32   0:00          \_ ps aux --forest
+```
+
+We read the tree from the top: `sshd` is our connection to the server, under it is our shell, and under the shell are our programs.
+
+There are two things to see in the line of `./2.exe x`:
+
+- The `STAT` column shows `Sl`. The letter `l` means that the process has more than one thread.
+- The second thread is **not** drawn as a child. A thread is not a child of the process. It is a part of it.
+
+A third tool draws the smallest picture:
+
+```bash
+pstree -p $$
+```
+
+```text
+bash(3730)-+-1.exe(3796)---1.exe(3797)
+           |-2.exe(3798)---{2.exe}(3799)
+           `-pstree(3807)
+```
+
+`pstree` draws the tree that starts at the process we name. `$$` is our shell, and `-p` adds the PIDs. A name in curly braces is a thread: `{2.exe}(3799)` is the second thread of `2.exe`. This one picture shows the whole difference. `1.exe` has a child process, and `2.exe` has a thread.
+
+### Clean Up
+
+```bash
+kill %1 %2
+```
+
+```text
+[1]-  Terminated              ./1.exe x > /dev/null
+[2]+  Terminated              ./2.exe x > /dev/null
+```
+
+After that, `ps -f` shows only `-bash` and `ps -f`. Job 1 had two processes, and `kill %1` ended both. Job 2 had two threads in one process, and `kill %2` ended that process with both threads.
+
+### Our Routine for the Next Sections
+
+| Step | Command |
+|---|---|
+| 1. Build after every change. | `make` |
+| 2. Start the program in the background. | `./N.exe x &`, with `> /dev/null` when the output is in our way |
+| 3. Look at it. | `ps -Lf` for threads, `ps -f --forest` for parents and children |
+| 4. End it and check. | `kill %1`, then `ps -f` |
+
+| Command | What it shows |
+|---|---|
+| `ps -f` | The processes of this terminal, with `PPID`. |
+| `ps -Lf` | The same, with one line for each thread and the columns `LWP` and `NLWP`. |
+| `ps -eLf` | Every process on the system, with threads. |
+| `ps -f --forest` | The processes of this terminal as a tree. |
+| `ps aux --forest` | Every process on the system as a tree. |
+| `pstree -p $$` | A small tree that starts at our shell. Threads are in curly braces. |
 
 [Back to top](#table-of-contents)
 
