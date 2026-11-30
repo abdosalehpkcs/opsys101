@@ -3635,14 +3635,367 @@ make
 
 ## 15. Program 6: Threads in a Fixed Order (`6.c`)
 
-> **Planned.** Question: how do we make threads run in the order of a diagram?
->
-> - Read the diagram: P1, then P2, then P3 and P4 beside P5, then P6.
-> - The threads are created in the opposite order on purpose. The semaphores decide, not the order of creation.
-> - All semaphores start at 0. Here a semaphore means "the thread before me is finished".
-> - Why P2 does up twice and P6 does down twice.
-> - Read the output line by line, including the `ERROR` about P3 and P5, and what it tells us.
-> - Experiment: remove one `OS_SEM_UP` and wait for the watchdog message.
+**Core idea:** a semaphore with the start value 0 works as a signal between threads. A thread waits in a down until the thread before it says "I have finished" with an up. With a few such semaphores, we make six threads run in the order of a diagram.
+
+```c
+/*
+ * Napiste program, ktory usporiada thready podla poradia urcenom na obrazku.
+ * Na dosiahnutie ciela pouzite minimum prostriedkov synchronizacie
+ * 
+ *           ____P3____P4____
+ *          /                \
+ *   P1___P2________P5________P6
+ *
+ */
+#include <pthread.h>
+#include <semaphore.h>
+
+#include "os_base.h"
+
+sem_t p1_p2;
+sem_t p2_p3p5;
+sem_t p3_p4;
+sem_t p4p5_p6;
+
+void* P1(void *args)
+{
+    OS_WORK();
+    OS_SEM_UP(p1_p2);
+}
+
+void* P2(void *args)
+{
+    OS_SEM_DOWN(p1_p2);
+    OS_WORK();
+    OS_SEM_UP(p2_p3p5);
+    OS_SEM_UP(p2_p3p5);
+}
+
+void* P3(void *args)
+{
+    OS_SEM_DOWN(p2_p3p5);
+    OS_CS_WORK();
+    OS_SEM_UP(p3_p4);
+}
+
+void* P4(void *args)
+{
+    OS_SEM_DOWN(p3_p4);
+    OS_CS_WORK();
+    OS_SEM_UP(p4p5_p6);
+}
+
+void* P5(void *args)
+{
+    OS_SEM_DOWN(p2_p3p5);
+    OS_CS_WORK();
+    OS_SEM_UP(p4p5_p6);
+}
+
+void* P6(void *args)
+{
+    OS_SEM_DOWN(p4p5_p6);
+    OS_SEM_DOWN(p4p5_p6);
+    OS_WORK();
+}
+
+int main (int argc, char * argv[])
+{
+    pthread_t p1, p2, p3, p4, p5, p6;
+
+    os_base_init(TRUE, TRUE);
+
+    OS_SEM_INIT(p1_p2, 0);
+    OS_SEM_INIT(p2_p3p5, 0);
+    OS_SEM_INIT(p3_p4, 0);
+    OS_SEM_INIT(p4p5_p6, 0);
+
+    pthread_create(&p6, NULL, P6, NULL);
+    pthread_create(&p5, NULL, P5, NULL);
+    pthread_create(&p4, NULL, P4, NULL);
+    pthread_create(&p3, NULL, P3, NULL);
+    pthread_create(&p2, NULL, P2, NULL);
+    pthread_create(&p1, NULL, P1, NULL);
+
+    pthread_join(p1, NULL);
+    pthread_join(p2, NULL);
+    pthread_join(p3, NULL);
+    pthread_join(p4, NULL);
+    pthread_join(p5, NULL);
+    pthread_join(p6, NULL);
+
+    OS_SEM_DESTROY(p1_p2);
+    OS_SEM_DESTROY(p2_p3p5);
+    OS_SEM_DESTROY(p3_p4);
+    OS_SEM_DESTROY(p4p5_p6);
+    
+    os_base_destroy();
+
+    return 0;
+}
+
+//Bonus napiste taketo riesenie kde pouzijete samostatne procesy namiesto threadov.
+//pomocka os_base_init(FALSE, FALSE), man sem_init
+```
+
+| The file contains | Meaning |
+|---|---|
+| The comment at the top | Write a program that puts the threads in the order of the picture. Use as few synchronisation tools as possible. |
+| The comment at the bottom | Bonus: write the same solution with separate processes in place of threads. Hint: `os_base_init(FALSE, FALSE)`, `man sem_init`. |
+
+### The Task
+
+```text
+          ____P3____P4____
+         /                \
+  P1___P2________P5________P6
+```
+
+We read the diagram from left to right. P1 runs first, and P2 runs after it. After P2 there are two branches, which may run at the same time: P3 and then P4 on the upper one, P5 on the lower one. P6 runs last, when both branches have finished.
+
+| Thread | It may start when |
+|---|---|
+| P1 | At once. |
+| P2 | P1 has finished. |
+| P3 | P2 has finished. |
+| P4 | P3 has finished. |
+| P5 | P2 has finished. |
+| P6 | P4 **and** P5 have finished. |
+
+### Run It
+
+```bash
+./6.exe
+```
+
+```text
+Start
+P6: os_sem_down on 'p4p5_p6' blocked
+P5: os_sem_down on 'p2_p3p5' blocked
+P4: os_sem_down on 'p3_p4' blocked
+P3: os_sem_down on 'p2_p3p5' blocked
+P2: os_sem_down on 'p1_p2' blocked
+P1: ---work---
+P1: os_sem_up on 'p1_p2'
+P2: ---work---
+P2: os_sem_up on 'p2_p3p5'
+P2: os_sem_up on 'p2_p3p5'
+ERROR: muttual exclusion violated in CS is: 'P5' and 'P3'
+P5: ---CS-work---
+P5: os_sem_up on 'p4p5_p6'
+P3: ---CS-work---
+P3: os_sem_up on 'p3_p4'
+P6: os_sem_down on 'p4p5_p6' blocked
+P4: ---CS-work---
+P4: os_sem_up on 'p4p5_p6'
+P6: ---work---
+Stop
+```
+
+We read the output in four parts:
+
+1. **Five threads are blocked at once**, in the order P6, P5, P4, P3, P2. This is the order in which `main` creates them: P6 first and P1 last, the opposite of the order we want. This is on purpose. It shows that the order of the work comes from the semaphores, and not from the order of creation.
+2. **P1 works** and does an up. **P2 works** and does two ups.
+3. **P5 and P3 work** at the same time, and each one does its up. The `ERROR` line belongs to this step. We come back to it below.
+4. **P4 works**, and then **P6 works** last.
+
+The lines with `work` come in the order P1, P2, P5 and P3, P4, P6. This fits the diagram.
+
+### Anatomy
+
+The names of the semaphores say who signals whom. `p1_p2` goes from P1 to P2. `p2_p3p5` goes from P2 to P3 and P5. `p4p5_p6` goes from P4 and P5 to P6.
+
+All four semaphores start at 0, for example `OS_SEM_INIT(p1_p2, 0);`. So a down always waits until somebody does an up. Every thread has the same three steps:
+
+```text
+OS_SEM_DOWN(...)     wait for the signal from the thread before me
+OS_WORK()            do my work
+OS_SEM_UP(...)       send the signal to the thread after me
+```
+
+| Thread | Waits for | Work | Signals |
+|---|---|---|---|
+| P1 | Nothing. | `OS_WORK()` | `p1_p2` once |
+| P2 | `p1_p2` | `OS_WORK()` | `p2_p3p5` **twice** |
+| P3 | `p2_p3p5` | `OS_CS_WORK()` | `p3_p4` once |
+| P4 | `p3_p4` | `OS_CS_WORK()` | `p4p5_p6` once |
+| P5 | `p2_p3p5` | `OS_CS_WORK()` | `p4p5_p6` once |
+| P6 | `p4p5_p6` **twice** | `OS_WORK()` | Nothing. |
+
+Two places in this table are special:
+
+- **P2 does two ups.** Two threads wait for it, P3 and P5, and one up lets exactly one waiting thread through.
+- **P6 does two downs.** It must wait for two threads, P4 and P5. Each of them brings one up to the same semaphore. P6 goes on only when both ups have arrived.
+
+This explains why `P6: ... blocked` appears twice in the output. We follow the number of `p4p5_p6`:
+
+| Event | Number | P6 |
+|---|---|---|
+| Start | 0 | Its first down is blocked. |
+| P5 does an up. | 0 → 1 → 0 | It wakes up, takes the 1, and reaches its second down. That one is blocked too. |
+| P4 does an up. | 0 → 1 → 0 | It wakes up again and does its work. |
+
+In this program, a semaphore counts events: how many of the threads that I wait for have finished.
+
+### Experiment 1: One Up Is Missing
+
+In the function `P2`, we delete one of the two lines `OS_SEM_UP(p2_p3p5);`:
+
+```c
+void* P2(void *args)
+{
+    OS_SEM_DOWN(p1_p2);
+    OS_WORK();
+    OS_SEM_UP(p2_p3p5);
+}
+```
+
+```bash
+make
+./6.exe
+```
+
+```text
+building 6.exe
+Start
+P6: os_sem_down on 'p4p5_p6' blocked
+P5: os_sem_down on 'p2_p3p5' blocked
+P4: os_sem_down on 'p3_p4' blocked
+P3: os_sem_down on 'p2_p3p5' blocked
+P2: os_sem_down on 'p1_p2' blocked
+P1: ---work---
+P1: os_sem_up on 'p1_p2'
+P2: ---work---
+P2: os_sem_up on 'p2_p3p5'
+P5: ---CS-work---
+P5: os_sem_up on 'p4p5_p6'
+P6: os_sem_down on 'p4p5_p6' blocked
+ERROR: It is probable we have deadlock kill program with ctrl-C
+ERROR: It is probable we have deadlock kill program with ctrl-C
+```
+
+With one up, only one of the two waiting threads gets the signal. In this run it is P5. Then the problem spreads:
+
+- P3 waits for ever for its signal from P2.
+- So P4 waits for ever for P3.
+- So P6 waits for ever for the second up, which only P4 can send.
+
+Three threads wait for something that can never happen. This is a deadlock, and the watchdog reports it. `6.c` switches the watchdog on with `os_base_init(TRUE, TRUE)`. One missing line stopped half of the program.
+
+We end it with Ctrl+C and take a fresh copy:
+
+```bash
+cp /public/priklady/procesy/6.c .
+```
+
+### The `ERROR` Line in the Normal Run
+
+```text
+ERROR: muttual exclusion violated in CS is: 'P5' and 'P3'
+```
+
+This line comes from the helper. P3, P4, and P5 do their work with `OS_CS_WORK()`. This macro treats the work as a critical section, and it complains when two threads are inside at the same time.
+
+The diagram allows P3 and P5 to run at the same time, and they do. So the **order** is correct. But if their work used the same shared data, it would not be safe. Order and mutual exclusion are two different jobs, and the semaphores of `6.c` do only the first one.
+
+### Experiment 2: Add a Guard
+
+We know the tool for the second job from [section 14](#14-program-5-a-semaphore-as-a-guard-5c): a semaphore with the start value 1. We add a fifth semaphore under the other four:
+
+```c
+sem_t p4p5_p6;
+sem_t cs;
+```
+
+In P3, P4, and P5, we put a down before `OS_CS_WORK();` and an up after it. This is P3:
+
+```c
+void* P3(void *args)
+{
+    OS_SEM_DOWN(p2_p3p5);
+    OS_SEM_DOWN(cs);
+    OS_CS_WORK();
+    OS_SEM_UP(cs);
+    OS_SEM_UP(p3_p4);
+}
+```
+
+In `main`, we prepare the new semaphore with the start value 1, and we destroy it at the end:
+
+```c
+    OS_SEM_INIT(p4p5_p6, 0);
+    OS_SEM_INIT(cs, 1);
+```
+
+```c
+    OS_SEM_DESTROY(p4p5_p6);
+    OS_SEM_DESTROY(cs);
+```
+
+```bash
+make
+./6.exe
+```
+
+```text
+building 6.exe
+Start
+P6: os_sem_down on 'p4p5_p6' blocked
+P5: os_sem_down on 'p2_p3p5' blocked
+P4: os_sem_down on 'p3_p4' blocked
+P3: os_sem_down on 'p2_p3p5' blocked
+P2: os_sem_down on 'p1_p2' blocked
+P1: ---work---
+P1: os_sem_up on 'p1_p2'
+P2: ---work---
+P2: os_sem_up on 'p2_p3p5'
+P2: os_sem_up on 'p2_p3p5'
+P3: os_sem_down on 'cs' entering
+P5: os_sem_down on 'cs' blocked
+P3: ---CS-work---
+P3: os_sem_up on 'cs'
+P3: os_sem_up on 'p3_p4'
+P4: os_sem_down on 'cs' entering
+P4: ---CS-work---
+P4: os_sem_up on 'cs'
+P4: os_sem_up on 'p4p5_p6'
+P6: os_sem_down on 'p4p5_p6' blocked
+P5: ---CS-work---
+P5: os_sem_up on 'cs'
+P5: os_sem_up on 'p4p5_p6'
+P6: ---work---
+Stop
+```
+
+The `ERROR` line is gone. P3 and P5 both get their signal from P2, but only one of them gets the guard. The other one is `blocked` on `cs` and waits for its turn.
+
+In this run the work came in the order P1, P2, P3, P4, P5, P6. In our next run it was P1, P2, P5, P3, P4, P6. Both orders fit the diagram. The diagram fixes the order **inside** a branch, P3 before P4. It leaves the order **between** the two branches free.
+
+The guard has its price, as in section 14. `time ./6.exe` shows 6 seconds for the original and 7 seconds for our version, because P3 and P5 do not work at the same time any more.
+
+Now one program uses semaphores for both jobs:
+
+| Semaphores | Start value | Job |
+|---|---|---|
+| `p1_p2`, `p2_p3p5`, `p3_p4`, `p4p5_p6` | 0 | Signal: they give the order. |
+| `cs` | 1 | Guard: it gives mutual exclusion. |
+
+We take a fresh copy and build again:
+
+```bash
+cp /public/priklady/procesy/6.c .
+make
+```
+
+The file ends with a bonus task: the same order with separate processes in place of threads. Processes do not share memory, so the semaphores of this program would not work between them. The next section shows one kind of semaphore that does.
+
+### What We Learned
+
+- A semaphore with the start value 0 is a signal. A down waits for an event, and an up reports it.
+- One up lets one waiting thread through. To wake two threads, we need two ups. To wait for two threads, we need two downs.
+- The order of creation does not decide the order of the work. The semaphores do.
+- Order and mutual exclusion are separate jobs. A program can need semaphores for both.
+- One missing up can stop many threads for ever.
 
 [Back to top](#table-of-contents)
 
@@ -3650,12 +4003,240 @@ make
 
 ## 16. Program 7: A Semaphore Between Two Processes (`7.c`)
 
-> **Planned.** Question: how can two processes use the same semaphore?
->
-> - After `fork()` each process has its own memory, so a normal semaphore would be copied, not shared.
-> - `sem_open("guard", ...)` gives both processes the same semaphore, found by its name.
-> - Run it: the child waits ten seconds for the parent. While it waits, we look at `/dev/shm`.
-> - `sem_post`, `sem_close`, and `sem_unlink`.
+**Core idea:** processes do not share memory, so they cannot share an ordinary semaphore variable. A **named semaphore** lives in the system, outside both processes. Each process opens it by its name.
+
+```c
+#include <fcntl.h>
+#include <semaphore.h>
+#include <stdio.h>
+#include <unistd.h>
+
+//named semaphores
+
+#define P_COLOR "\033[96m"
+#define C_COLOR "\033[95m"
+#define E_COLOR "\033[0m"
+
+int main (int argc, char * argv[])
+{
+    pid_t pid = fork();
+
+    if (pid)
+    {
+        sem_t * p1 = sem_open("guard", O_CREAT, 0644, 0);
+        printf(P_COLOR "parent is running\n" E_COLOR);
+        sleep(10);
+        printf(P_COLOR "parent guard up()\n" E_COLOR);
+        sem_post(p1);
+        sem_close(p1);
+        sem_unlink("guard");
+    }
+    else
+    {
+        sem_t * p1 = sem_open("guard", O_CREAT, 0644, 0);
+        printf(C_COLOR "child is waiting\n" E_COLOR);
+        sem_wait(p1);
+        printf(C_COLOR "child is running\n" E_COLOR);
+        sem_close(p1);
+    }
+    return 0;
+}
+```
+
+### Run It
+
+```bash
+time ./7.exe
+```
+
+```text
+parent is running
+child is waiting
+parent guard up()
+child is running
+
+real	0m10.003s
+```
+
+The first two lines come at once. Then nothing happens for ten seconds, and then the last two lines come together. On the screen, the lines of the parent are light blue and the lines of the child are pink. The strange texts in the code, such as `"\033[96m"`, are commands that tell the terminal to change the colour, and `"\033[0m"` changes it back.
+
+The child waits until the parent does the up, ten seconds later. This is the signal pattern of `6.c`, with the start value 0. The new thing is that it works between two processes.
+
+### Anatomy
+
+| Part | What it does |
+|---|---|
+| `pid_t pid = fork();` and `if (pid)` | Creates the child. The `if` part runs in the parent, where `pid` is not 0. The `else` part runs in the child. |
+| `sem_t * p1 = sem_open("guard", O_CREAT, 0644, 0);` | Opens the semaphore with the name `guard`. **Both** processes run this line. |
+| `sleep(10);` and `sem_post(p1);` | The parent waits ten seconds and then does the up. |
+| `sem_wait(p1);` | The child does the down. It waits here. |
+| `sem_close(p1);` | This process does not need the semaphore any more. |
+| `sem_unlink("guard");` | Removes the name from the system. Only the parent does this. |
+
+`sem_open` has four arguments:
+
+```text
+sem_open("guard", O_CREAT, 0644, 0);
+         │        │        │     └── the start value: 0, so a down waits
+         │        │        └──────── the permissions, written as for chmod
+         │        └───────────────── create the semaphore if it does not exist yet
+         └────────────────────────── the name
+```
+
+Both processes run the same line with the same name. The process that comes first creates the semaphore. The second one finds it by its name and gets the same semaphore.
+
+`sem_wait` and `sem_post` are the functions that we know from [section 13](#13-semaphores-and-the-helper-library-os_baseh-os_basec). Only the way to get the semaphore is new. `sem_open` gives us a pointer, so we write `sem_post(p1)` with no `&`.
+
+### Where the Semaphore Lives
+
+We start the program in the background, and we look around during the ten seconds:
+
+```bash
+./7.exe &
+ls -l /dev/shm
+```
+
+```text
+-rw-r--r-- 1 student student 32 Nov 30 23:01 sem.guard
+```
+
+A named semaphore is a small file in the directory `/dev/shm`. Its name is `sem.` and the name that we chose. Its permissions, `rw-r--r--`, are the `0644` from the code. `/dev/shm` is a directory that Linux keeps in memory, for data that processes share.
+
+```bash
+ps -f --forest
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     6646    6640  0 23:00 pts/2    00:00:00 -bash
+student     6718    6646  0 23:01 pts/2    00:00:00  \_ ./7.exe
+student     6719    6718  0 23:01 pts/2    00:00:00  |   \_ ./7.exe
+student     6721    6646  0 23:01 pts/2    00:00:00  \_ ps -f --forest
+```
+
+These are two processes, parent and child, as in `1.c`. When the program has ended, we look into the directory again:
+
+```bash
+ls -l /dev/shm
+```
+
+```text
+total 0
+```
+
+The file is gone. `sem_unlink("guard")` removed it.
+
+### Experiment 1: Interrupt the Program
+
+We start the program in the foreground and press Ctrl+C after three seconds:
+
+```bash
+./7.exe
+```
+
+```text
+child is waiting
+parent is running
+^C
+```
+
+`ps -f` shows no `7.exe`. Both processes were in the foreground job, so Ctrl+C ended both. But the directory is not empty:
+
+```bash
+ls -l /dev/shm
+```
+
+```text
+-rw-r--r-- 1 student student 32 Nov 30 23:01 sem.guard
+```
+
+The parent ended before it reached `sem_unlink`. A named semaphore does not belong to a process. It stays in the system until somebody removes it, or until the system starts again. This is the problem of the PID file from [section 6](#6-practice-tasks-a-pid-file-and-cleanup) once more: something is left behind after an unexpected end.
+
+When we run `./7.exe` again, it finds the old semaphore, uses it, and removes it at the end. Nothing goes wrong here, because the number in the old semaphore was still 0. In another program, an old semaphore with another number could make the next run behave wrongly. When we want to be sure, we remove it by hand:
+
+```bash
+rm /dev/shm/sem.guard
+```
+
+### Experiment 2: Why Not an Ordinary Semaphore?
+
+We test the claim from the core idea. In `7.c`, we replace the named semaphore with an ordinary one, like the `guard` in `5.c`. The `#include` and `#define` lines at the top stay as they are. Under them, we add the variable `s` and change `main`:
+
+```c
+sem_t s;
+
+int main (int argc, char * argv[])
+{
+    sem_init(&s, 0, 0);
+    pid_t pid = fork();
+
+    if (pid)
+    {
+        printf(P_COLOR "parent is running\n" E_COLOR);
+        sleep(10);
+        printf(P_COLOR "parent guard up()\n" E_COLOR);
+        sem_post(&s);
+    }
+    else
+    {
+        printf(C_COLOR "child is waiting\n" E_COLOR);
+        sem_wait(&s);
+        printf(C_COLOR "child is running\n" E_COLOR);
+    }
+    return 0;
+}
+```
+
+```bash
+make
+./7.exe
+```
+
+```text
+building 7.exe
+parent is running
+child is waiting
+parent guard up()
+```
+
+The prompt comes back, and the line `child is running` never appears.
+
+```bash
+ps -f
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     6646    6640  0 23:00 pts/2    00:00:00 -bash
+student     6741       1  0 23:01 pts/2    00:00:00 ./7.exe
+student     6742    6646  0 23:01 pts/2    00:00:00 ps -f
+```
+
+The child is still here, as an orphan, and it will wait for ever. `fork()` copied the whole memory of the parent, and the semaphore `s` was a part of it. The parent did the up on **its** `s`. The child waits on **its own** `s`, and nobody will ever do an up there. This is the same thing that we saw with `value` in section 10 and with `cnt` in section 11.
+
+```text
+an ordinary semaphore after fork()         a named semaphore
+
+parent:  s = 0, up, s = 1                  parent ── up ───┐
+                                                           ▼
+child:   s = 0, down waits for ever                /dev/shm/sem.guard
+                                                           ▲
+                                           child ── down ──┘
+```
+
+We end the child and take a fresh copy:
+
+```bash
+kill 6741
+cp /public/priklady/procesy/7.c .
+make
+```
+
+### What We Learned
+
+- After `fork()`, each process has its own copy of every variable, and a semaphore variable is no exception.
+- A named semaphore lives in the system, as a file in `/dev/shm`. Processes open it by name and get the same semaphore.
+- A named semaphore stays until `sem_unlink` removes it. A program that ends too early leaves it behind.
 
 [Back to top](#table-of-contents)
 
