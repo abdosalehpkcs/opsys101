@@ -3164,13 +3164,187 @@ make
 
 ## 13. Semaphores and the Helper Library (`os_base.h`, `os_base.c`)
 
-> **Planned.** Question: what is a semaphore, and what do the `OS_...` lines in the next programs do?
->
-> - A semaphore is a counter with two operations: down and up. Down waits when the counter is 0.
-> - The real functions: `sem_init`, `sem_wait`, `sem_post`, `sem_destroy`.
-> - The helper macros add a message to each one: `entering`, `blocked`, `os_sem_up`.
-> - `OS_WORK` and `OS_CS_WORK` pretend to work for one second. `OS_CS_WORK` reports when two threads are inside at the same time.
-> - The watchdog thread reports a probable deadlock after five seconds without work.
+**Core idea:** a semaphore is a counter that can make a thread wait. It is the tool for both problems that [section 12](#12-program-4-many-threads-one-shared-variable-4c) left open. Programs 5, 6, and 8 use it through a small helper file, which prints a message at every step. So we can watch what the semaphores do.
+
+### What a Semaphore Is
+
+A semaphore is a number with two operations:
+
+| Operation | Other names | What it does |
+|---|---|---|
+| **down** | wait, P | When the number is above 0, it subtracts 1, and the thread goes on. When the number is 0, the thread stops here and waits. We say that the thread is **blocked**. |
+| **up** | post, V | Adds 1. When a thread is waiting in a down, one waiting thread wakes up, takes that 1, and goes on. |
+
+A picture helps: a board with keys. The start value is the number of keys on the board. **Down** means "take a key", and a thread that finds no key waits at the board. **Up** means "hang a key back", and when a thread is waiting there, it takes the key at once.
+
+Two facts make a semaphore useful:
+
+1. **The number never goes below 0.** A thread that would make it negative waits.
+2. **Down and up are each one unbreakable step.** Linux guarantees that no other thread can come in between. This is exactly what `cnt = cnt+1` did not have.
+
+The start value decides what a semaphore is good for:
+
+| Start value | Use | We see it in |
+|---|---|---|
+| 1 | A **guard**. Only one thread at a time can be between a down and the next up. | [Section 14](#14-program-5-a-semaphore-as-a-guard-5c) |
+| 0 | A **signal**. A thread waits in a down until another thread says "go" with an up. | [Section 15](#15-program-6-threads-in-a-fixed-order-6c) |
+| n | A **limit**. At most n threads at a time. | An experiment in section 14 |
+
+### The Functions in C
+
+The functions come from `#include <semaphore.h>`:
+
+| Code | Meaning |
+|---|---|
+| `sem_t s;` | A variable that holds one semaphore. |
+| `sem_init(&s, 0, 1);` | Prepares the semaphore. The third argument is the start value. The second argument, 0, says that threads of one process use it. |
+| `sem_wait(&s);` | Down. |
+| `sem_post(&s);` | Up. |
+| `sem_destroy(&s);` | We do not need the semaphore any more. |
+
+### The Helper Macros
+
+Our programs do not call these functions directly. They use macros from `os_base.h`. A macro does the same work and also prints a message:
+
+| Macro | Does the same as | Prints |
+|---|---|---|
+| `OS_SEM_INIT(s, n)` | `sem_init(&s, 0, n)` | Nothing. |
+| `OS_SEM_DOWN(s)` | `sem_wait(&s)` | `name: os_sem_down on 's' entering` when the number is above 0, and `... blocked` when it is 0. |
+| `OS_SEM_UP(s)` | `sem_post(&s)` | `name: os_sem_up on 's'` |
+| `OS_SEM_DESTROY(s)` | `sem_destroy(&s)` | Nothing. |
+| `OS_WORK()` | Waits one second, as if the thread did some work. | `name: ---work---` |
+| `OS_CS_WORK()` | The same, and it also checks that only one thread is inside. | `name: ---CS-work---`, or a line with `ERROR` |
+| `os_base_init(a, b)` | Prepares the helper. `a` is `TRUE` to switch on the watchdog. `b` is `TRUE` when we work with threads. | `Start` |
+| `os_base_destroy()` | Closes the helper. | `Stop` |
+
+The `name` at the start of a message is the name of the function in which the macro stands, for example `main` or `printed`. One macro from `os_base.h` shows how this works:
+
+```c
+#define OS_SEM_DOWN(pSem) \
+    os_sem_down(&pSem, #pSem, __FUNCTION__)
+```
+
+`#pSem` turns the name of the variable into text, and `__FUNCTION__` is the name of the current function. So one short line in our program gives a complete message. The function that does the work is in `os_base.c`:
+
+```c
+void os_sem_down(sem_t * pSem, const char * semName, const char * threadName)
+{
+    sem_wait(&printGuard);
+    int value = 0;
+    sem_getvalue(pSem, &value);
+    printf("%s: os_sem_down on '%s' %s\n", threadName, semName, (value > 0) ? "entering" : "blocked");
+    sem_post(&printGuard);
+    sem_wait(pSem);
+}
+```
+
+The function reads the current number with `sem_getvalue`, prints `entering` or `blocked`, and then does the real down with `sem_wait(pSem)`.
+
+There is one more thing to see here. The helper uses a semaphore of its own, `printGuard`. It does a down before its `printf` and an up after it. So messages from two threads can never mix. This is the repair for the broken lines of section 12, in three lines of code.
+
+### Try It: One Semaphore, One Thread
+
+Before we use semaphores with many threads, we watch one semaphore in the simplest program. With `vim 9.c`, we write:
+
+```c
+#include <pthread.h>
+#include <semaphore.h>
+
+#include "os_base.h"
+
+sem_t s;
+
+int main()
+{
+    os_base_init(FALSE, TRUE);
+    OS_SEM_INIT(s, 2);
+
+    OS_SEM_DOWN(s);
+    OS_SEM_DOWN(s);
+    OS_SEM_UP(s);
+    OS_SEM_DOWN(s);
+
+    OS_SEM_DESTROY(s);
+    os_base_destroy();
+    return 0;
+}
+```
+
+```bash
+make
+./9.exe
+```
+
+```text
+building 9.exe
+Start
+main: os_sem_down on 's' entering
+main: os_sem_down on 's' entering
+main: os_sem_up on 's'
+main: os_sem_down on 's' entering
+Stop
+```
+
+We follow the number through the program:
+
+| Line of the program | Number before | Number after | Message |
+|---|---|---|---|
+| `OS_SEM_INIT(s, 2);` | | 2 | |
+| `OS_SEM_DOWN(s);` | 2 | 1 | `entering` |
+| `OS_SEM_DOWN(s);` | 1 | 0 | `entering` |
+| `OS_SEM_UP(s);` | 0 | 1 | `os_sem_up` |
+| `OS_SEM_DOWN(s);` | 1 | 0 | `entering` |
+
+Every down found a number above 0, so the thread never had to wait.
+
+### One Down Too Many
+
+We change two things. In the first line of `main`, we switch on the watchdog. Under the last `OS_SEM_DOWN(s);`, we add two lines:
+
+```c
+    os_base_init(TRUE, TRUE);
+```
+
+```c
+    OS_SEM_DOWN(s);
+    OS_WORK();
+    OS_SEM_DOWN(s);
+```
+
+```bash
+make
+./9.exe
+```
+
+```text
+building 9.exe
+Start
+main: os_sem_down on 's' entering
+main: os_sem_down on 's' entering
+main: os_sem_up on 's'
+main: os_sem_down on 's' entering
+main: ---work---
+main: os_sem_down on 's' blocked
+ERROR: It is probable we have deadlock kill program with ctrl-C
+ERROR: It is probable we have deadlock kill program with ctrl-C
+ERROR: It is probable we have deadlock kill program with ctrl-C
+```
+
+The last down finds the number 0, so the message is `blocked`, and the thread waits for an up. But this program has only one thread. Nobody else can do the up, so the thread waits for ever. A state in which threads wait for something that can never happen is called a **deadlock**.
+
+The `ERROR` lines come from the **watchdog**. It is one more thread, which the helper starts. It looks once a second. When no thread has done `OS_WORK()` or `OS_CS_WORK()` for five seconds, it prints the warning. The watchdog cannot repair anything. It only tells us that something is wrong. Without it, the program would wait in silence.
+
+We end the program with Ctrl+C and remove our test:
+
+```bash
+rm 9.c 9.exe
+```
+
+### What We Learned
+
+- A semaphore is a number that never goes below 0. A down at 0 waits. An up adds 1 and wakes one waiting thread.
+- The start value decides the use: 1 for a guard, 0 for a signal, n for a limit.
+- The helper macros do the same as `sem_wait` and `sem_post`, and they print `entering`, `blocked`, and `os_sem_up`. The watchdog warns us about a probable deadlock.
 
 [Back to top](#table-of-contents)
 
@@ -3178,12 +3352,282 @@ make
 
 ## 14. Program 5: A Semaphore as a Guard (`5.c`)
 
-> **Planned.** Question: how do we let only one thread in at a time?
->
-> - Run it without an argument, then `./5.exe 5`: one `entering`, the others `blocked`, then one thread per second.
-> - Compare with `4.exe` using `time`: correct, but slower.
-> - The semaphore keeps the threads apart. It does not repair the argument `&i`.
-> - Experiment: start the semaphore at 0, then at 2. We see a program that waits forever, then two threads inside together.
+**Core idea:** a semaphore with the start value 1 works as a guard. Only one thread at a time can run the code between the down and the up. This repairs the broken lines and the counter of `4.c`.
+
+```c
+#include <assert.h>
+#include <pthread.h>
+#include <semaphore.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+#include "os_base.h"
+
+sem_t guard;
+volatile int cnt = 0;
+
+void *printed(void *num)
+{
+    OS_SEM_DOWN(guard);
+    sleep(1);
+    printf("hello from thread ");
+    printf("%d", *(int *)num);
+    printf("\n");
+    cnt = cnt+1;
+    OS_SEM_UP(guard);
+    return NULL;
+}
+
+int main(int argc, char *argv[])
+{
+    os_base_init(FALSE, TRUE);
+    OS_SEM_INIT(guard, 1);
+
+    int number = atoi(argv[1]);
+    pthread_t *ctx = malloc(sizeof(pthread_t)*number);
+    assert(ctx);
+    int i;
+    for (i = 0; i < number; ++i) {
+        assert(pthread_create(ctx+i, NULL, printed, &i) == 0);
+    }
+    for (i = 0; i < number; ++i) {
+        assert(pthread_join(ctx[i], NULL) == 0);
+    }
+
+    printf("Uspesne bolo vykonanych '%d' printerov\n", cnt);
+
+    OS_SEM_DESTROY(guard);
+    os_base_destroy();
+
+    return 0;
+}
+```
+
+The program is `4.c` with a semaphore added. It also needs a number as its argument. Without one, it prints `Start` and then ends with `Segmentation fault`.
+
+### Run It
+
+```bash
+./5.exe 3
+```
+
+```text
+Start
+printed: os_sem_down on 'guard' entering
+printed: os_sem_down on 'guard' blocked
+printed: os_sem_down on 'guard' blocked
+hello from thread 0
+printed: os_sem_up on 'guard'
+hello from thread 1
+printed: os_sem_up on 'guard'
+hello from thread 2
+printed: os_sem_up on 'guard'
+Uspesne bolo vykonanych '3' printerov
+Stop
+```
+
+We read the output step by step:
+
+1. `Start` comes from the helper.
+2. The three threads reach `OS_SEM_DOWN(guard)` almost at the same moment. The first one finds the number 1, so it is `entering`, and the number becomes 0. The other two find 0, so they are `blocked`.
+3. One second later, the first thread prints its line and does the up. One blocked thread wakes up and goes in. The helper prints no new message for it: `blocked` was its message, and now it simply continues.
+4. The same happens once more for the third thread.
+5. All three threads were counted, and the helper prints `Stop`.
+
+The `hello` lines are whole, and they come one by one, a second apart.
+
+### Anatomy
+
+| Part | What it does |
+|---|---|
+| `sem_t guard;` | One global semaphore, shared by all threads. |
+| `os_base_init(FALSE, TRUE);` | Prepares the helper: no watchdog, and we work with threads. |
+| `OS_SEM_INIT(guard, 1);` | The start value is 1: there is one key. |
+| `OS_SEM_DOWN(guard);` | The first line of the thread function: take the key, or wait for it. |
+| `sleep(1)`, the three `printf` lines, and `cnt = cnt+1` | The guarded part. |
+| `OS_SEM_UP(guard);` | Give the key back. |
+| `OS_SEM_DESTROY(guard);` and `os_base_destroy();` | Tidy up at the end. |
+
+```text
+OS_SEM_DOWN(guard);        ← only one thread gets past this line
+    sleep(1);
+    printf(...); printf(...); printf(...);
+    cnt = cnt+1;
+OS_SEM_UP(guard);          ← now the next thread can go in
+```
+
+The code between the down and the up is called a **critical section**. The rule "only one thread at a time" is called **mutual exclusion**. It solves both open problems of `4.c`:
+
+- The three `printf` calls stay together, so no line is broken.
+- No other thread can run `cnt = cnt+1` at the same time, so no count is lost.
+
+### The Price Is Time
+
+```bash
+time ./5.exe 5
+```
+
+```text
+real	0m5.004s
+```
+
+`4.exe 5` needed one second, and `5.exe 5` needs five. With the guard, the threads do not sleep at the same time. They stand in a queue, and each one has its second alone. The semaphore made the program correct, and it also made it as slow as a program with no threads.
+
+### Experiment 1: Guard Only What Needs a Guard
+
+The `sleep(1)` stands for work that does not touch any shared data. Such work does not need the guard. We move `sleep(1)` above the down:
+
+```c
+void *printed(void *num)
+{
+    sleep(1);
+    OS_SEM_DOWN(guard);
+    printf("hello from thread ");
+    printf("%d", *(int *)num);
+    printf("\n");
+    cnt = cnt+1;
+    OS_SEM_UP(guard);
+    return NULL;
+}
+```
+
+```bash
+make
+time ./5.exe 5
+```
+
+```text
+building 5.exe
+Start
+printed: os_sem_down on 'guard' entering
+hello from thread 0
+printed: os_sem_up on 'guard'
+printed: os_sem_down on 'guard' entering
+hello from thread 0
+printed: os_sem_up on 'guard'
+printed: os_sem_down on 'guard' entering
+hello from thread 2
+printed: os_sem_up on 'guard'
+printed: os_sem_down on 'guard' entering
+hello from thread 3
+printed: os_sem_up on 'guard'
+printed: os_sem_down on 'guard' entering
+hello from thread 3
+printed: os_sem_up on 'guard'
+Uspesne bolo vykonanych '5' printerov
+Stop
+
+real	0m1.003s
+```
+
+The program takes one second again, the lines are whole, and the count is right. All threads sleep at the same time, outside the guard. Then they go through the guard quickly, one after another. Every down says `entering`: the critical section is now so short that the thread before has already left it.
+
+This gives us a rule: **we keep a critical section as short as possible.**
+
+But the numbers in this output are 0, 0, 2, 3, 3. They are wrong.
+
+### The Numbers Were Right by Luck
+
+In the first run, the numbers were 0, 1, 2, and with ten threads they are 0 to 9. They look right. But `5.c` still gives every thread `&i`, like variant `#1` of `4.c`. So why did it work?
+
+A thread prints `i` at the moment when it is inside the guard. At that moment the main thread is in its second loop, and there `i` is the number of threads that it has already collected. The threads go through the guard one per second, in the order in which they were created, and the main thread collects them in the same order. So thread number k reads `i` just when `i` is k. The number is right, but for the wrong reason.
+
+Experiment 1 changed the timing, and the luck was gone.
+
+So a semaphore gives us mutual exclusion and nothing more. It does not repair a thread that reads a variable that is not its own. That needs the repair from section 12: pass the value, and not the address.
+
+### Experiment 2: A Different Start Value
+
+We take a fresh copy and change only the start value, from 1 to 2:
+
+```bash
+cp /public/priklady/procesy/5.c .
+```
+
+```c
+    OS_SEM_INIT(guard, 2);
+```
+
+```bash
+make
+time ./5.exe 6
+```
+
+```text
+building 5.exe
+Start
+printed: os_sem_down on 'guard' entering
+printed: os_sem_down on 'guard' entering
+printed: os_sem_down on 'guard' blocked
+printed: os_sem_down on 'guard' blocked
+printed: os_sem_down on 'guard' blocked
+printed: os_sem_down on 'guard' blocked
+hello from thread 0
+printed: os_sem_up on 'guard'
+hello from thread 0
+printed: os_sem_up on 'guard'
+hello from thread 2
+printed: os_sem_up on 'guard'
+hello from thread 2
+printed: os_sem_up on 'guard'
+hello from thread 4
+printed: os_sem_up on 'guard'
+hello from thread 4
+printed: os_sem_up on 'guard'
+Uspesne bolo vykonanych '6' printerov
+Stop
+
+real	0m3.004s
+```
+
+Now there are two keys. Two threads are `entering`, and four are `blocked`. Two threads are inside at the same time, so six threads need three seconds.
+
+A semaphore with a start value above 1 limits the number of threads. But it is not mutual exclusion any more. Two threads are in the critical section together, so broken lines and lost counts are possible again. The numbers also come in pairs, 0, 0, 2, 2, 4, 4, because two threads read `i` at the same moment.
+
+Now we try the start value 0, and we switch on the watchdog:
+
+```c
+    os_base_init(TRUE, TRUE);
+    OS_SEM_INIT(guard, 0);
+```
+
+```bash
+make
+./5.exe 3
+```
+
+```text
+building 5.exe
+Start
+printed: os_sem_down on 'guard' blocked
+printed: os_sem_down on 'guard' blocked
+printed: os_sem_down on 'guard' blocked
+ERROR: It is probable we have deadlock kill program with ctrl-C
+ERROR: It is probable we have deadlock kill program with ctrl-C
+```
+
+There is no key from the beginning. No thread can go in, so no thread ever reaches the up. This is a deadlock, and we end it with Ctrl+C.
+
+| Start value | Threads inside at one time | Time for N threads | Result |
+|---|---|---|---|
+| 1 | 1 | N seconds | Correct. This is mutual exclusion. |
+| 2 | 2 | N / 2 seconds | Faster, but not safe. |
+| 0 | 0 | It never ends. | Deadlock. |
+
+We take a fresh copy and build again:
+
+```bash
+cp /public/priklady/procesy/5.c .
+make
+```
+
+### What We Learned
+
+- A semaphore with the start value 1, a down before and an up after, gives mutual exclusion for a critical section.
+- Mutual exclusion costs time, because threads must wait. So we keep the critical section short.
+- A semaphore does not repair other mistakes. The shared `&i` is still wrong in `5.c`.
+- The start value matters. With 2, the guard lets two threads in. With 0, nobody gets in.
 
 [Back to top](#table-of-contents)
 
