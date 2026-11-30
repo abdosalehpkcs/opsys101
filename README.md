@@ -5,6 +5,8 @@ We send signals to running scripts and watch how each script reacts. Then we bui
 - Sections 1 to 5 use three Bash scripts: `nekoncim.sh`, `losovac.sh`, and `vyberac.sh`.
 - Section 6 has three practice tasks on those scripts.
 - Sections 7 to 17 use eight C programs, `1.c` to `8.c`, a `Makefile`, and the helper files `os_base.h` and `os_base.c`.
+- Sections 18 to 20 collect the common mistakes, a cheat sheet with the words of this lab, and the sources.
+- We work on the lab server, with Bash 5.2, GCC 13.3, and GNU Make 4.3. Some examples behave differently on other systems.
 - Process IDs, random numbers, and the order of some lines will be different on every run. We explain why each time it happens.
 - The sample outputs come from a test user named `student`.
 
@@ -34,18 +36,6 @@ We send signals to running scripts and watch how each script reacts. Then we bui
 - [20. Sources](#20-sources)
 
 ---
-
-<!--
-STRUCTURE DRAFT. Every "Planned" block below is a placeholder and will be replaced by the real text.
-
-Every script and program section will have the same parts, in this order:
-  1. Core idea       one sentence: why this example exists
-  2. The code        the complete file
-  3. Run it          the commands we type and the output we get
-  4. Anatomy         a table: each part of the code and what it does
-  5. Experiments     we change one thing, run again, and explain the difference
-  6. What we learned two or three short points
--->
 
 ## 1. Signals in One Page
 
@@ -4775,7 +4765,102 @@ Each row is a mistake that we met in this lab, with the section where we saw it.
 
 ## 19. Cheat Sheet
 
-> **Planned.** One code block with the commands of the lab, and one table with the C functions.
+### Commands
+
+```bash
+# --- signals ---
+trap -l                           # all signal names with their numbers
+kill PID                          # SIGTERM to one process: "please end"
+kill -9 PID                       # SIGKILL: cannot be caught; our last choice
+kill -USR1 PID                    # a signal by name; also -s USR1 or -10
+kill -INT PID                     # the signal of Ctrl+C, to one process only
+kill -STOP PID                    # pause a process
+kill -CONT PID                    # continue it
+kill %1                           # SIGTERM to every process of job 1
+kill -l 139                       # which signal gave the exit status 139
+echo $$                           # PID of this shell, or of this script
+echo $!                           # PID of the last background command
+
+# --- jobs ---
+command &                         # start in the background
+jobs -l                           # jobs of this terminal, with PIDs
+bg                                # continue a stopped job in the background
+fg                                # bring a job to the foreground
+
+# --- inside a script ---
+trap 'command' SIGINT             # catch a signal
+trap '' SIGINT                    # ignore a signal
+trap 'command' EXIT               # run a command when the script ends
+sleep infinity &                  # wait without using the CPU ...
+wait                              # ... and still answer a signal at once
+echo $$ > /tmp/name.PID           # write a PID file
+
+# --- looking at processes and threads ---
+ps -f                             # this terminal, with PPID
+ps -Lf                            # one line for each thread: LWP, NLWP
+ps -eLf                           # every process on the system, with threads
+ps -f --forest                    # this terminal as a tree
+ps aux --forest                   # the whole system as a tree
+ps -u $USER                       # our processes from all terminals
+pstree -p $$                      # a small tree; threads in curly braces
+pgrep -a sleep                    # PID and command of every "sleep"
+killall sleep                     # SIGTERM to every "sleep" of ours
+ps aux | grep "sleep infinity$" | tr -s " " | cut -d " " -f2    # PIDs by name
+echo kill 430{2..4}               # test a list of PIDs before using it
+
+# --- building and measuring ---
+make                              # build what has changed
+make 3.exe                        # build one program
+make clean                        # remove all programs
+make -n -B 1.exe                  # show the real compiler command
+time ./4.exe 5                    # how long a program runs
+
+# --- named semaphores and filtered output ---
+ls -l /dev/shm                    # named semaphores that exist now
+rm /dev/shm/sem.guard             # remove one that was left behind
+script -q -c "./8.exe 3" /dev/null | grep -a -v "myPrintf: os_sem"
+```
+
+Keys: Ctrl+C sends `SIGINT`, Ctrl+Z sends `SIGTSTP`, and Ctrl+\ sends `SIGQUIT`, each to the whole foreground job.
+
+### C Functions
+
+| Function | What it does | Section |
+|---|---|---|
+| `fork()` | Creates a child process as a copy. Returns 0 in the child and the PID of the child in the parent. | [9](#9-program-1-one-process-becomes-two-1c) |
+| `getpid()` | Returns the PID of this process. | [9](#9-program-1-one-process-becomes-two-1c) |
+| `pthread_create(&t, NULL, f, arg)` | Starts a thread that runs the function `f` with the argument `arg`. | [10](#10-program-2-one-process-two-threads-2c) |
+| `pthread_join(t, NULL)` | Waits until the thread `t` has finished. | [10](#10-program-2-one-process-two-threads-2c) |
+| `atoi(text)` | Turns text into a number. Returns 0 when the text is not a number. | [11](#11-program-3-many-child-processes-3c) |
+| `fflush(stdout)` | Writes the buffer of `printf` now. | [11](#11-program-3-many-child-processes-3c) |
+| `sem_init(&s, 0, n)` | Prepares a semaphore with the start value `n`. Macro: `OS_SEM_INIT(s, n)`. | [13](#13-semaphores-and-the-helper-library-os_baseh-os_basec) |
+| `sem_wait(&s)` | Down: subtract 1, or wait at 0. Macro: `OS_SEM_DOWN(s)`. | [13](#13-semaphores-and-the-helper-library-os_baseh-os_basec) |
+| `sem_post(&s)` | Up: add 1 and wake one waiting thread. Macro: `OS_SEM_UP(s)`. | [13](#13-semaphores-and-the-helper-library-os_baseh-os_basec) |
+| `sem_destroy(&s)` | Ends the use of a semaphore. Macro: `OS_SEM_DESTROY(s)`. | [13](#13-semaphores-and-the-helper-library-os_baseh-os_basec) |
+| `sem_open("name", O_CREAT, 0644, n)` | Opens a named semaphore, and creates it when it does not exist. Returns a pointer. | [16](#16-program-7-a-semaphore-between-two-processes-7c) |
+| `sem_close(p)` | This process stops using the named semaphore. | [16](#16-program-7-a-semaphore-between-two-processes-7c) |
+| `sem_unlink("name")` | Removes the named semaphore from the system. | [16](#16-program-7-a-semaphore-between-two-processes-7c) |
+
+### The Words of This Lab
+
+| Word | Meaning |
+|---|---|
+| Signal | A short message to a process. It carries only a number. |
+| Default action | What Linux does when a process has no handler for a signal. For most signals, it ends the process. |
+| Handler | Code that a process runs when it catches a signal. |
+| Process | A running program, with its own memory and its own PID. |
+| Thread | One line of work inside a process. Threads of one process share its memory. |
+| Orphan | A process whose parent has ended. Its `PPID` becomes 1. |
+| Zombie | A process that has ended, but whose parent has not collected it. `ps` shows `<defunct>`. |
+| PID file | A file in which a program writes its PID, so that other programs can find it. |
+| Buffer | Memory in which text is collected before it is written. |
+| Race condition | A result that depends on which thread or process is faster. |
+| Critical section | A piece of code that only one thread at a time should run. |
+| Mutual exclusion | The rule "only one thread at a time". |
+| Semaphore | A number that never goes below 0, with the operations down and up. |
+| Deadlock | A state in which threads wait for something that can never happen. |
+
+Remember: a signal goes to a process, a job number reaches the whole job, and `kill -9` comes last. `fork()` copies memory, and threads share it. A semaphore that starts at 1 is a guard, and one that starts at 0 is a signal.
 
 [Back to top](#table-of-contents)
 
@@ -4783,6 +4868,52 @@ Each row is a mistake that we met in this lab, with the section where we saw it.
 
 ## 20. Sources
 
-> **Planned.** Links to the Bash manual and the Linux man pages we used.
+Signals and Bash:
+
+- [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html): the list of signals, their numbers and default actions, and the rule for `SIGKILL` and `SIGSTOP`.
+- [GNU Bash: Signals](https://www.gnu.org/software/bash/manual/html_node/Signals.html): when Bash runs a handler, and why background commands of a script ignore `SIGINT`.
+- [GNU Bash: Bourne Shell Builtins](https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html): `trap`, with `EXIT`.
+- [GNU Bash: Job Control Builtins](https://www.gnu.org/software/bash/manual/html_node/Job-Control-Builtins.html): `kill`, `wait`, `jobs`, `bg`, and `fg`.
+- [GNU Bash: Job Control Basics](https://www.gnu.org/software/bash/manual/html_node/Job-Control-Basics.html): jobs, the foreground job, and the signals from the keyboard.
+- [GNU Bash: Special Parameters](https://www.gnu.org/software/bash/manual/html_node/Special-Parameters.html): `$$`, `$!`, and `$?`.
+- [GNU Bash: Bash Variables](https://www.gnu.org/software/bash/manual/html_node/Bash-Variables.html): `RANDOM`.
+- [GNU Bash: Brace Expansion](https://www.gnu.org/software/bash/manual/html_node/Brace-Expansion.html): `{2..4}`.
+
+Looking at processes:
+
+- [ps(1)](https://man7.org/linux/man-pages/man1/ps.1.html): `-f`, `-L`, `-e`, `--forest`, and the columns `PPID`, `LWP`, `NLWP`, and `STAT`.
+- [pstree(1)](https://man7.org/linux/man-pages/man1/pstree.1.html): the process tree, with threads in curly braces.
+- [pgrep(1)](https://man7.org/linux/man-pages/man1/pgrep.1.html): finding processes by name.
+- [killall(1)](https://man7.org/linux/man-pages/man1/killall.1.html): sending a signal to processes by name.
+
+Building:
+
+- [GNU Make: Introduction](https://www.gnu.org/software/make/manual/html_node/Introduction.html): rules, targets, and what `make` builds again.
+- [GNU Make: Pattern Rules](https://www.gnu.org/software/make/manual/html_node/Pattern-Rules.html): rules with `%`.
+- [GNU Make: Automatic Variables](https://www.gnu.org/software/make/manual/html_node/Automatic-Variables.html): `$@` and `$<`.
+- [GNU Make: Phony Targets](https://www.gnu.org/software/make/manual/html_node/Phony-Targets.html): `.PHONY`.
+
+Processes and threads in C:
+
+- [fork(2)](https://man7.org/linux/man-pages/man2/fork.2.html): what the child gets, and the two return values.
+- [wait(2)](https://man7.org/linux/man-pages/man2/wait.2.html): how a parent collects a child, and what a zombie is.
+- [gettid(2)](https://man7.org/linux/man-pages/man2/gettid.2.html): the thread ID.
+- [pthreads(7)](https://man7.org/linux/man-pages/man7/pthreads.7.html): an overview of threads, and what threads of one process share.
+- [pthread_create(3)](https://man7.org/linux/man-pages/man3/pthread_create.3.html): starting a thread.
+- [pthread_join(3)](https://man7.org/linux/man-pages/man3/pthread_join.3.html): waiting for a thread.
+- [atoi(3)](https://man7.org/linux/man-pages/man3/atoi.3.html): text to number.
+
+Semaphores:
+
+- [sem_overview(7)](https://man7.org/linux/man-pages/man7/sem_overview.7.html): what a semaphore is, and named against unnamed semaphores.
+- [sem_init(3)](https://man7.org/linux/man-pages/man3/sem_init.3.html), [sem_wait(3)](https://man7.org/linux/man-pages/man3/sem_wait.3.html), [sem_post(3)](https://man7.org/linux/man-pages/man3/sem_post.3.html): the three functions behind the helper macros.
+- [sem_open(3)](https://man7.org/linux/man-pages/man3/sem_open.3.html), [sem_unlink(3)](https://man7.org/linux/man-pages/man3/sem_unlink.3.html): named semaphores.
+
+Output and buffers:
+
+- [setbuf(3)](https://man7.org/linux/man-pages/man3/setbuf.3.html): when `printf` writes: at a newline for a terminal, later for a pipe or a file.
+- [fflush(3)](https://man7.org/linux/man-pages/man3/fflush.3.html): writing the buffer now.
+- [isatty(3)](https://man7.org/linux/man-pages/man3/isatty.3.html): testing whether the output is a terminal.
+- [script(1)](https://man7.org/linux/man-pages/man1/script.1.html): running a program inside a terminal of its own.
 
 [Back to top](#table-of-contents)
