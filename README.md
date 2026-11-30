@@ -2531,14 +2531,312 @@ make
 
 ## 11. Program 3: Many Child Processes (`3.c`)
 
-> **Planned.** Question: what does each child get when one parent creates many?
->
-> - Run it without an argument: `Segmentation fault`. We read why, and what `atoi` returns for a word.
-> - `./3.exe 3`: `cnt` is 0 in every child. Each child counts in its own copy.
-> - `Zomrel som` appears before the children finish. The parent does not wait.
-> - Run it with a second argument: the children run forever without a parent. We end them with `killall` and with `kill -9 PID{1..9}`.
-> - Experiment 1: uncomment `fflush(stdout)` and `sleep(1)`. The lines of different children mix.
-> - Experiment 2: remove `return 0; //???`. Every child now creates its own children. We count them.
+**Core idea:** a loop can call `fork()` many times, so one parent gets many children. Every child has its own copy of all variables, and this parent does not wait for any of them.
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+int cnt = 0;
+int indefinite = 0;
+
+void printed(int num)
+{
+    printf("hello from child process ");
+    printf("(%d) ", getpid());
+    //fflush(stdout);  //skus odkomentovat :)
+    //sleep(1);
+    printf("num %d, cnt %d ", num, cnt);
+    printf("\n");
+    cnt = cnt+1;
+    sleep(5);
+}
+
+int main (int argc, char * argv[])
+{
+    int number = atoi(argv[1]);
+    int indefinite = argc > 2;
+    for (int i = 0; i < number; i++)
+    {
+        pid_t pid = fork();
+        if (pid == 0)
+        {
+            do {
+                printed(i);
+            } while(indefinite);
+            return 0; //???
+        }
+    }
+
+    printf("Zomrel som\n");
+    return 0;
+}
+```
+
+| The program contains | Meaning |
+|---|---|
+| `Zomrel som` | I have died. |
+| `skus odkomentovat :)` | Try to uncomment this :) |
+
+### Run It
+
+We start the program as we started the first two, with no argument:
+
+```bash
+./3.exe
+echo $?
+```
+
+```text
+Segmentation fault (core dumped)
+139
+```
+
+The program needs a number. The line `atoi(argv[1])` reads the first argument. When there is no argument, `argv[1]` points to nothing, and `atoi` tries to read memory that does not belong to the program. Linux stops the program with the signal `SIGSEGV`. This is the third source of signals from [section 1](#1-signals-in-one-page): Linux itself. The exit status confirms it: 139 is 128 + 11, and `kill -l 139` prints `SEGV`.
+
+A word that is not a number does not crash the program:
+
+```bash
+./3.exe jj
+```
+
+```text
+Zomrel som
+```
+
+`atoi` returns 0 for text that is not a number. The loop runs zero times, and there are no children.
+
+Now we give it a real number:
+
+```bash
+./3.exe 3
+```
+
+```text
+hello from child process (4292) num 0, cnt 0 
+Zomrel som
+hello from child process (4293) num 1, cnt 0 
+hello from child process (4294) num 2, cnt 0 
+```
+
+There are three children, with the PIDs 4292 to 4294, and each one prints a line. The line of the parent is somewhere between them. The order can change from run to run.
+
+### Anatomy
+
+| Part | What it does |
+|---|---|
+| `int cnt = 0;` | A global counter. |
+| `void printed(int num)` | The work of one child. It prints one line in four pieces, adds 1 to `cnt`, and sleeps five seconds. |
+| `int number = atoi(argv[1]);` | Turns the first argument into a number: how many children we want. |
+| `int indefinite = argc > 2;` | With a second argument, the children repeat their work for ever. This local variable hides the global one with the same name. |
+| `for (...) { pid_t pid = fork(); ... }` | The parent calls `fork()` once in each pass of the loop. |
+| `if (pid == 0) { ... return 0; }` | Only a child goes in here. It does its work, and then `return 0` ends the child. |
+| `printf("Zomrel som\n"); return 0;` | The parent, after the loop. It prints its line and ends. It does not wait. |
+
+### Three Things in the Output
+
+**1. `num` is 0, 1, 2.** Each child gets a copy of `i` with the value that `i` had at the moment of its `fork()`.
+
+**2. `cnt` is 0 in every line.** Every child runs `cnt = cnt+1`, and still the next child prints 0. Each child adds 1 in its own copy of `cnt`. This is the same thing that we saw with `value` in [section 10](#10-program-2-one-process-two-threads-2c).
+
+**3. `Zomrel som` comes before the children have finished.** The parent does not wait:
+
+```bash
+time ./3.exe 3
+```
+
+```text
+real	0m0.002s
+```
+
+The children sleep for five seconds, and the command is finished at once. A `ps -f` just after the prompt comes back shows them:
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     4222    4216  0 22:44 pts/2    00:00:00 -bash
+student     4292       1  0 22:44 pts/2    00:00:00 ./3.exe 3
+student     4293       1  0 22:44 pts/2    00:00:00 ./3.exe 3
+student     4294       1  0 22:44 pts/2    00:00:00 ./3.exe 3
+student     4295    4222  0 22:44 pts/2    00:00:00 ps -f
+```
+
+These are three orphans with `PPID` 1. They end by themselves after their five seconds.
+
+### Children That Never End
+
+With a second argument, every child stays in its loop:
+
+```bash
+./3.exe 3 x
+```
+
+```text
+hello from child process (4302) num 0, cnt 0 
+Zomrel som
+hello from child process (4304) num 2, cnt 0 
+hello from child process (4303) num 1, cnt 0 
+hello from child process (4302) num 0, cnt 1 
+hello from child process (4304) num 2, cnt 1 
+hello from child process (4303) num 1, cnt 1 
+hello from child process (4302) num 0, cnt 2 
+hello from child process (4304) num 2, cnt 2 
+hello from child process (4303) num 1, cnt 2 
+```
+
+The prompt comes back at once, because the parent has ended. But three children print a line every five seconds. Now `cnt` grows, and each child counts its own lines: 0, 1, 2. There are three separate counters.
+
+We cannot end them in the usual ways:
+
+- `jobs` prints nothing. The job was the parent, and the parent has ended.
+- Ctrl+C does not reach them. They are not the foreground job.
+
+We need their PIDs. They are in the output, and `ps -f` shows them too:
+
+```bash
+kill 4302 4303 4304
+```
+
+The PIDs of such children often follow each other. Bash can write a list like this for us. We test it with `echo` first:
+
+```bash
+echo kill 430{2..4}
+```
+
+```text
+kill 4302 4303 4304
+```
+
+`{2..4}` stands for the numbers 2, 3, 4, and Bash puts each one after `430`. When the list is right, we run the command again without `echo`. A second way is `killall 3.exe`, which finds the processes by name.
+
+### Experiment 1: A Line in Pieces
+
+The function `printed` builds its line with four `printf` calls. Two lines between them are switched off, and one comment asks us to switch them on. We start with the `sleep` only:
+
+```c
+    printf("(%d) ", getpid());
+    //fflush(stdout);  //skus odkomentovat :)
+    sleep(1);
+    printf("num %d, cnt %d ", num, cnt);
+```
+
+```bash
+make
+./3.exe 3
+```
+
+```text
+Zomrel som
+hello from child process (4319) num 0, cnt 0 
+hello from child process (4320) num 1, cnt 0 
+hello from child process (4321) num 2, cnt 0 
+```
+
+The lines come one second later, and they are whole. This is a surprise. Each child waited one second in the middle of its line, and still no line is mixed with another.
+
+The reason is that `printf` does not write to the screen at once. It collects the text in a **buffer**, which is a piece of memory inside the process. It writes the buffer to the screen when a newline arrives. So each child writes its whole line in one piece.
+
+Now we switch on the other line too:
+
+```c
+    printf("(%d) ", getpid());
+    fflush(stdout);  //skus odkomentovat :)
+    sleep(1);
+    printf("num %d, cnt %d ", num, cnt);
+```
+
+```bash
+make
+./3.exe 3
+```
+
+```text
+Zomrel som
+hello from child process (4334) hello from child process (4335) hello from child process (4336) num 0, cnt 0 
+num 1, cnt 0 
+num 2, cnt 0 
+```
+
+`fflush(stdout)` means "write the buffer to the screen now". Each child writes the first half of its line and then sleeps. During that second, the other children write their first halves. The second halves follow later, and the lines are mixed.
+
+So several processes can share one screen without trouble only as long as each of them writes whole lines. We come back to this buffer in [section 17](#17-program-8-our-own-printf-8c).
+
+### Experiment 2: The `return 0` with the Question Marks
+
+We take a fresh copy and switch off the line that has `//???` after it:
+
+```bash
+cp /public/priklady/procesy/3.c .
+```
+
+```c
+            do {
+                printed(i);
+            } while(indefinite);
+            //return 0; //???
+```
+
+```bash
+make
+./3.exe 3
+```
+
+We wait fifteen seconds:
+
+```text
+Zomrel som
+hello from child process (4354) num 0, cnt 0 
+hello from child process (4355) num 1, cnt 0 
+hello from child process (4356) num 2, cnt 0 
+Zomrel som
+Zomrel som
+Zomrel som
+hello from child process (4358) num 2, cnt 1 
+hello from child process (4357) num 1, cnt 1 
+hello from child process (4359) num 2, cnt 1 
+Zomrel som
+Zomrel som
+Zomrel som
+hello from child process (4360) num 2, cnt 2 
+Zomrel som
+```
+
+We asked for three children. We count seven `hello` lines and eight `Zomrel som` lines.
+
+Without `return 0`, a child does not end after its work. It is a copy of the parent, so it stands inside the same `for` loop. It goes on with the loop and calls `fork()` itself. Its children do the same.
+
+```text
+parent
+├── child (num 0, cnt 0)
+│   ├── child (num 1, cnt 1)
+│   │   └── child (num 2, cnt 2)
+│   └── child (num 2, cnt 1)
+├── child (num 1, cnt 0)
+│   └── child (num 2, cnt 1)
+└── child (num 2, cnt 0)
+```
+
+- There are **eight processes**, which is 2 × 2 × 2. Every pass of the loop doubles the number of processes.
+- Seven of them are children, and each one prints one `hello` line.
+- All eight leave the loop in the end, and each one prints `Zomrel som`.
+- `cnt` tells the story of each process. A child copies `cnt` from its parent at the moment of `fork()`. The line with `cnt 2` comes from a process whose parent and grandparent had both printed before.
+
+So this one `return 0` keeps a child from acting like a parent. With the argument 10, the program would create 1024 processes. We do not try big numbers here: they can block the server for everybody.
+
+We take a fresh copy again:
+
+```bash
+cp /public/priklady/procesy/3.c .
+make
+```
+
+### What We Learned
+
+- A program that does not check its arguments can be stopped by Linux with `SIGSEGV`.
+- Every child has its own copy of all variables. A change in one child is not visible in the parent or in the other children.
+- A parent that does not wait leaves orphans. When they never end, we must find them and end them by PID.
+- A child must end after its work. If it does not, it continues with the code of the parent.
+- `printf` collects text in a buffer and writes it when a newline arrives.
 
 [Back to top](#table-of-contents)
 
@@ -2546,13 +2844,319 @@ make
 
 ## 12. Program 4: Many Threads, One Shared Variable (`4.c`)
 
-> **Planned.** Question: what goes wrong when all threads look at the same variable?
->
-> - `./4.exe 5` prints the wrong numbers. Every thread received the address of `i`, not its value.
-> - Follow `i` and `j` in time: the first loop, the `sleep(1)`, the second loop.
-> - Experiment 1: move the two `sleep(1)` lines, as the comments ask, and see the numbers change.
-> - Experiment 2: switch to the lines marked `#2`. Each thread now gets its own copy.
-> - `cnt = cnt+1` in many threads, and words from different threads on one line.
+**Core idea:** threads share memory. `4.c` gives every thread the address of the same variable, `i`, while the main thread keeps changing it. The result depends on timing, and it is different on every run.
+
+```c
+#include <assert.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+volatile int cnt  = 0;
+int j = 0;
+void *printed(void *num)
+{
+    sleep(1); //skus ma presuvat
+    printf("hello from thread ");
+    printf("%d - %d", *(int *)num, j); //#1
+    //printf("%d - %d", (int)(intptr_t)num, j); //#2
+    printf("\n");
+    cnt = cnt+1;
+    return NULL;
+}
+
+int main(int argc, char *argv[])
+{
+    int number = atoi(argv[1]);
+    pthread_t *ctx = malloc(sizeof(pthread_t)*number);
+    assert(ctx);
+    int i;
+    for (i = 0; i < number; ++i, ++j) {
+        assert(pthread_create(ctx+i, NULL, printed, &i) == 0); //#1
+        //assert(pthread_create(ctx+i, NULL, printed, (void *)(intptr_t)i) == 0); //#2
+    }
+    sleep(1); // skus ma presuvat
+    for (i = 0; i < number; ++i) {
+        assert(pthread_join(ctx[i], NULL) == 0);
+    }
+
+    printf("Uspesne bolo vykonanych '%d' printerov\n", cnt);
+    return 0;
+}
+```
+
+| The program contains | Meaning |
+|---|---|
+| `skus ma presuvat` | Try to move me. |
+| `Uspesne bolo vykonanych '5' printerov` | '5' printers ran successfully. |
+
+### Run It
+
+Like `3.exe`, this program needs a number, and it ends with `Segmentation fault` without one. We run it three times with the same number:
+
+```bash
+./4.exe 5
+./4.exe 5
+./4.exe 5
+```
+
+```text
+hello from thread 0 - 5
+hello from thread hello from thread 0 - 5
+hello from thread 1 - 5
+0 - 5
+hello from thread 1 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+```text
+hello from thread 5 - 5
+hello from thread 5 - 5hello from thread 
+5 - 5
+hello from thread hello from thread 1 - 5
+1 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+```text
+hello from thread hello from thread 0 - 5
+hello from thread 0 - 5
+hello from thread 0 - 5
+0 - 5
+hello from thread 0 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+We would expect five tidy lines with the numbers 0 to 4. We get something else:
+
+- **The first number is wrong.** We see 0, 1, and 5, some of them several times, and the picture changes with every run.
+- **Some lines are broken.** `hello from thread` appears twice on one line, and a pair of numbers stands alone on the next line.
+- **The last line is right.** Five threads did run.
+
+These are two separate problems. We take the numbers first.
+
+### Anatomy
+
+| Part | What it does |
+|---|---|
+| `volatile int cnt = 0;` and `int j = 0;` | Two global variables, so all threads share them. `volatile` tells the compiler that the variable can change at any moment. |
+| `void *printed(void *num)` | The function that every thread runs. `num` is the pointer that the thread receives. |
+| `sleep(1); //skus ma presuvat` | Every thread first sleeps for one second. |
+| The three `printf` lines | Build one line in three pieces. `*(int *)num` means "the `int` that `num` points to". The second number is the global `j`. |
+| `cnt = cnt+1;` | Counts the threads that have printed. |
+| `pthread_t *ctx = malloc(...)` | Gets memory for the IDs of `number` threads. |
+| `assert(x)` | Stops the program with a message when `x` is false. |
+| The first `for` loop | Creates the threads. Every thread gets `&i`, the **address** of `i`. Each pass adds 1 to `i` and to `j`. |
+| `sleep(1); // skus ma presuvat` | The main thread sleeps for one second. |
+| The second `for` loop | Waits for every thread with `pthread_join`. It uses the **same** variable `i` again. |
+
+### Why the Numbers Are Wrong
+
+The key is `&i`. Every thread receives the same address. No thread has a number of its own. All of them look at one variable, which belongs to the main thread, and the main thread keeps changing it.
+
+```text
+time     main thread                        the five threads        i
+0.0 s    loop 1: creates five threads       start their sleep(1)    0 → 5
+0.0 s    sleep(1)                           sleeping                5
+1.0 s    loop 2: sets i = 0 and waits       wake up and read i      0, later 1, 2, ...
+         for thread 0, then for thread 1
+```
+
+At 1.0 s, two things happen at the same moment. The threads wake up and read `i`. The main thread wakes up and sets `i` back to 0 for its second loop. Nobody decides who is first:
+
+- A thread that reads before the main thread sees **5**.
+- A thread that reads just after sees **0**.
+- A thread that reads a little later sees **1**, because the main thread has moved on to wait for the next thread.
+
+The second number is always 5. Only the first loop changes `j`, and after that loop nobody touches it.
+
+A result that depends on who is faster has a name: a **race condition**.
+
+### Experiment 1: Move the `sleep(1)` Lines
+
+Both `sleep(1)` lines carry the comment "try to move me". We move the first one. In the function `printed`, we take `sleep(1)` from the beginning and put it at the end:
+
+```c
+    printf("hello from thread ");
+    printf("%d - %d", *(int *)num, j); //#1
+    //printf("%d - %d", (int)(intptr_t)num, j); //#2
+    printf("\n");
+    cnt = cnt+1;
+    sleep(1);
+    return NULL;
+```
+
+```bash
+make
+./4.exe 5
+./4.exe 5
+```
+
+```text
+hello from thread 3 - 3
+hello from thread 3 - 3
+hello from thread 4 - 4
+hello from thread 4 - 4
+hello from thread 5 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+```text
+hello from thread 2 - 2
+hello from thread 3 - 3
+hello from thread 3 - 3
+hello from thread 5 - 5
+hello from thread 5 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+Now each thread prints as soon as it starts, while the main thread is still in its first loop. The two numbers are equal, because `i` and `j` grow together in that loop. But starting a thread takes a little time. When a new thread finally runs, the main thread has already gone on. So two threads often see the same value, and 0 does not appear at all.
+
+We take a fresh copy and change the other `sleep(1)`. This time we switch off the one in `main`:
+
+```bash
+cp /public/priklady/procesy/4.c .
+```
+
+```c
+    //sleep(1); // skus ma presuvat
+```
+
+```bash
+make
+./4.exe 5
+./4.exe 5
+```
+
+```text
+hello from thread 0 - 5
+hello from thread 0 - 5
+hello from thread 0 - 5
+hello from thread 0 - 5
+hello from thread 3 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+```text
+hello from thread 0 - 5
+hello from thread 0 - 5
+hello from thread 0 - 5
+hello from thread 0 - 5
+hello from thread 0 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+The main thread goes to its second loop at once and sets `i` to 0 long before the threads wake up. Almost every thread sees 0.
+
+| Where the `sleep(1)` lines are | Typical first numbers | Why |
+|---|---|---|
+| As in the original | 5, 0, 1 | The threads read `i` at the moment when the main thread sets it back to 0. |
+| The thread sleeps after it prints | 2 to 5, often in pairs | The threads read `i` while the first loop is still running. |
+| The main thread does not sleep | Mostly 0 | The main thread sets `i` to 0 before the threads wake up. |
+
+We did not change the logic of the program at all. We only changed where it waits, and the output changed. A program that gives the right result only with lucky timing is not a correct program.
+
+### Experiment 2: Give Each Thread Its Own Number
+
+We take a fresh copy again. The file has two lines with the mark `#1` and two with the mark `#2`. We switch off the `#1` lines and switch on the `#2` lines:
+
+```bash
+cp /public/priklady/procesy/4.c .
+```
+
+```c
+    //printf("%d - %d", *(int *)num, j); //#1
+    printf("%d - %d", (int)(intptr_t)num, j); //#2
+```
+
+```c
+        //assert(pthread_create(ctx+i, NULL, printed, &i) == 0); //#1
+        assert(pthread_create(ctx+i, NULL, printed, (void *)(intptr_t)i) == 0); //#2
+```
+
+```bash
+make
+./4.exe 5
+./4.exe 5
+```
+
+```text
+hello from thread 1 - 5
+hello from thread 2 - 5
+hello from thread 4 - 5
+hello from thread 0 - 5
+hello from thread 3 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+```text
+hello from thread 0 - 5
+hello from thread 3 - 5
+hello from thread 2 - 5
+hello from thread 1 - 5
+hello from thread 4 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+Every number from 0 to 4 appears exactly once. The difference is in what the thread receives:
+
+| Variant | The thread receives | Result |
+|---|---|---|
+| `#1`: `&i` | The **address** of `i`. The thread reads `i` later, when it has already changed. | Wrong numbers. |
+| `#2`: `(void *)(intptr_t)i` | The **value** of `i` at that moment, packed into the pointer argument. | Each thread has its own number. |
+
+The fourth argument of `pthread_create` must be a pointer. Variant `#2` does not put an address there. It puts the number itself there, and the two casts `(void *)(intptr_t)` only make the types fit. Inside the thread, `(int)(intptr_t)num` unpacks the number again.
+
+Two things in this output are still worth a look:
+
+- The second number is still 5. `j` is global, and every thread reads it directly, after the first loop has ended.
+- The lines are not in the order 0, 1, 2, 3, 4. All threads wake up at the same moment, and nothing says who prints first.
+
+### Two Problems That Are Still There
+
+**Broken lines.** Even with variant `#2`, a run can look like this:
+
+```text
+hello from thread hello from thread 1 - 5
+hello from thread 2 - 5
+0 - 5
+hello from thread 4 - 5
+hello from thread 3 - 5
+Uspesne bolo vykonanych '5' printerov
+```
+
+One line is made by three `printf` calls. Between two of these calls, another thread can print a piece of its own line. In `3.c`, every child process had its own buffer, so the lines stayed whole. Here all threads share one buffer and one screen.
+
+**The counter.** `cnt = cnt+1` looks like one step, but it is three: read `cnt`, add 1, write the result back. Two threads can read the same old value. Then both write the same new value, and one count is lost. In our runs the count was right, also with `./4.exe 200`. But nothing in the program guarantees it.
+
+Both problems have the same form. Several steps belong together, and another thread can come in between them. We need a way to say "only one thread at a time may be here". The next two sections build it.
+
+One more number is useful later:
+
+```bash
+time ./4.exe 5
+```
+
+```text
+real	0m1.004s
+```
+
+Each of the five threads sleeps for one second, but they all sleep at the same time. The whole program takes one second.
+
+We take a fresh copy and build again:
+
+```bash
+cp /public/priklady/procesy/4.c .
+make
+```
+
+### What We Learned
+
+- Threads share all global variables, and also everything that they receive as an address.
+- When we pass an address, the thread sees every later change. When we pass a value, the thread has its own copy.
+- A race condition is a result that depends on timing. Moving one `sleep` is enough to change it.
+- Steps that belong together, like three `printf` calls or read-add-write, can be interrupted by another thread.
 
 [Back to top](#table-of-contents)
 
