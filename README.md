@@ -435,14 +435,275 @@ Here we see both terminals, `pts/0` and `pts/1`, each with its own `bash`. The t
 
 ## 3. Script 1: A Script That Refuses to Stop (`nekoncim.sh`)
 
-> **Planned.** Question: what happens when a script catches Ctrl+C?
->
-> - Run it and press Ctrl+C: the script prints `Ja nekoncim!` and continues. `trap` replaced the default action.
-> - Press Ctrl+Z: the script stops, because it does not catch `SIGTSTP`. Check with `jobs`, continue with `bg` and `fg`.
-> - Send `SIGINT` with `kill -INT PID` instead of Ctrl+C: the answer comes late. We explain why: Bash runs the handler only after `sleep 3` finishes, and Ctrl+C also reaches `sleep`.
-> - `kill %1` sends `SIGTERM`, which the script does not catch, so it ends.
-> - `kill -9` always works.
-> - Experiment: add a second `trap` for `SIGTERM`, then try to trap `SIGKILL`.
+**Core idea:** a script can catch a signal with `trap`. Then the signal does not end the script. It runs a command that we chose.
+
+```bash
+#!/bin/bash
+echo "Moje PID je $$"
+
+trap 'echo "Ja nekoncim!"' SIGINT
+
+echo "Uspat ma stale mozes pomocou CTRL+Z"
+while :
+do
+echo zijem
+sleep 3
+done
+```
+
+The script prints Slovak text. This is what the messages mean:
+
+| The script prints | Meaning |
+|---|---|
+| `Moje PID je ...` | My PID is ... |
+| `Ja nekoncim!` | I am not ending! |
+| `Uspat ma stale mozes pomocou CTRL+Z` | You can still put me to sleep with Ctrl+Z. |
+| `zijem` | I am alive. |
+
+### Run It
+
+```bash
+cd ~/lab8/signaly
+./nekoncim.sh
+```
+
+We wait for two lines `zijem`, press Ctrl+C, wait a moment, and press Ctrl+C again:
+
+```text
+Moje PID je 2763
+Uspat ma stale mozes pomocou CTRL+Z
+zijem
+zijem
+^CJa nekoncim!
+zijem
+^CJa nekoncim!
+zijem
+zijem
+```
+
+The terminal prints `^C` to show that we pressed the keys. The text after it comes from the script. In [section 1](#1-signals-in-one-page), Ctrl+C ended `sleep 300`. Here the script answers `Ja nekoncim!` and continues. The same signal now has a different result, and the reason is one line of the script.
+
+### Anatomy
+
+| Part | What it does |
+|---|---|
+| `echo "Moje PID je $$"` | Prints the PID of the script, so that we know where to send signals. |
+| `trap 'echo "Ja nekoncim!"' SIGINT` | Tells Bash: from now on, when `SIGINT` arrives, run the command in quotes. The script does not end. |
+| `while :` | A loop that never ends. The command `:` does nothing and always succeeds. |
+| `echo zijem` and `sleep 3` | Print one word, then wait three seconds. |
+
+The `trap` line has two parts:
+
+```text
+trap 'echo "Ja nekoncim!"' SIGINT
+     │                     └── which signal
+     └──────────────────────── what to run when the signal arrives
+```
+
+The command in quotes is called a **handler**. The line `trap` does not run the handler. It only remembers it. The handler runs later, each time the signal arrives.
+
+### Ctrl+Z Still Works
+
+The script catches one signal only, `SIGINT`. Ctrl+Z sends a different signal, `SIGTSTP`. The script has no handler for it, so Linux does the default action and stops the script. This is what the second line of the script promised. We press Ctrl+Z:
+
+```text
+^Z
+[1]+  Stopped                 ./nekoncim.sh
+```
+
+No more `zijem` lines appear. The script is paused, and we have the prompt back.
+
+### A Stopped Script Cannot Answer
+
+While the script is stopped, we send it `SIGINT` with `kill`. We use the PID that the script printed in its first line:
+
+```bash
+kill -INT 2763
+jobs
+```
+
+```text
+[1]+  Stopped                 ./nekoncim.sh
+```
+
+There is no answer. A stopped process does not run, so it cannot run its handler. The signal is not lost: Linux keeps it until the process continues. We bring the script back with `fg`:
+
+```bash
+fg
+```
+
+```text
+./nekoncim.sh
+Ja nekoncim!
+zijem
+zijem
+```
+
+The answer `Ja nekoncim!` is the first thing the script prints after it continues.
+
+### The Same Signal, a Late Answer
+
+We press Ctrl+Z again, and this time we continue the script in the background:
+
+```bash
+bg
+```
+
+```text
+[1]+ ./nekoncim.sh &
+zijem
+zijem
+```
+
+The script runs, and we have a prompt at the same time. Just after a `zijem` line, we send `SIGINT` again:
+
+```bash
+kill -INT 2763
+```
+
+```text
+Ja nekoncim!
+zijem
+```
+
+The answer came, but not at once. In our run it came two seconds after the `kill`, together with the next `zijem`. With Ctrl+C the answer was immediate. Two facts explain the difference:
+
+1. **Bash runs a handler only between two commands.** While the script waits for `sleep 3` to finish, the handler must wait too.
+2. **Ctrl+C does not go to one process.** The terminal sends `SIGINT` to every process of the foreground job. Here that is the script and its `sleep 3`. The `sleep` has no handler, so it ends at once. Now the script is free: it runs the handler and goes on with the loop.
+
+The second fact is also visible in the first output. After each `^CJa nekoncim!`, the next `zijem` appears immediately, and not after the rest of the three seconds. The `sleep` was ended early.
+
+`kill -INT 2763` is different, because it sends the signal to one process only. The `sleep 3` knows nothing about it and runs to its end.
+
+| How we send `SIGINT` | Who gets it | When the answer appears |
+|---|---|---|
+| Ctrl+C | The script and its `sleep 3`. | At once. |
+| `kill -INT PID` | Only the script. | When the current `sleep 3` ends: up to three seconds later. |
+| `kill -INT PID`, while the script is stopped | Only the script. | After `fg` or `bg`. |
+
+### End the Script
+
+The script catches `SIGINT` and nothing else. Every other signal still has its default action. `kill` with no signal name sends `SIGTERM`:
+
+```bash
+kill %1
+```
+
+We press Enter once more to see the report:
+
+```text
+[1]+  Terminated              ./nekoncim.sh
+```
+
+Now `jobs` prints nothing, and `ps` shows only `bash` and `ps`.
+
+### Experiment 1: Catch `SIGTERM` Too
+
+For the experiments, we change the script in the editor `vim`. Four keys are enough:
+
+| Key | What it does |
+|---|---|
+| `i` | Start typing text. |
+| Esc | Stop typing text. |
+| `:wq` and Enter | Save the file and leave. |
+| `:q!` and Enter | Leave without saving. |
+
+```bash
+vim nekoncim.sh
+```
+
+We add one line under the first `trap`:
+
+```bash
+trap 'echo "Ja nekoncim!"' SIGINT
+trap 'echo "SIGTERM does not end me either!"' SIGTERM
+```
+
+We start the script in the background, wait for two `zijem` lines, and try to end it as before:
+
+```bash
+./nekoncim.sh &
+kill $!
+```
+
+```text
+[1] 2860
+Moje PID je 2860
+Uspat ma stale mozes pomocou CTRL+Z
+zijem
+zijem
+SIGTERM does not end me either!
+zijem
+```
+
+A plain `kill` does not end the script any more. The answer is late again, for the same reason as before: the script first finishes its `sleep 3`. One signal is left that no handler can stop:
+
+```bash
+kill -9 $!
+```
+
+```text
+[1]+  Killed                  ./nekoncim.sh
+```
+
+### Experiment 2: Try to Catch `SIGKILL`
+
+If a script can catch `SIGTERM`, can it also catch `SIGKILL`? We change the second `trap` line:
+
+```bash
+trap 'echo "SIGKILL does not end me either!"' SIGKILL
+```
+
+```bash
+./nekoncim.sh &
+kill -9 $!
+```
+
+```text
+[1]+  Killed                  ./nekoncim.sh
+```
+
+Bash accepts the line without an error, but the line has no effect. The handler never runs. `SIGKILL` does not reach the code of the process at all: Linux ends the process itself. This is the rule from [section 1](#1-signals-in-one-page), and now we have seen it.
+
+### Experiment 3: Ignore Instead of Catch
+
+We delete the second `trap` line and change the first one. The handler is now empty:
+
+```bash
+trap '' SIGINT
+```
+
+We run the script in the foreground and press Ctrl+C twice:
+
+```bash
+./nekoncim.sh
+```
+
+```text
+Moje PID je 2810
+Uspat ma stale mozes pomocou CTRL+Z
+zijem
+zijem
+^C^Czijem
+zijem
+```
+
+The terminal shows `^C^C`, and nothing else happens. There is no message, and the `zijem` lines keep their rhythm of three seconds. Empty quotes mean **ignore**. The rhythm tells us one more thing: `sleep 3` was not ended either. A command that the script starts takes over the "ignore" setting from the script.
+
+Ctrl+C is useless now, so we end the script with Ctrl+Z and then `kill %1`.
+
+After the experiments, we take a fresh copy of the script:
+
+```bash
+cp /public/priklady/signaly/nekoncim.sh .
+chmod +x nekoncim.sh
+```
+
+### What We Learned
+
+- A script chooses its reaction to a signal. No `trap` means the default action. `trap 'command' SIGNAL` catches the signal. `trap '' SIGNAL` ignores it.
+- Bash runs a handler between two commands. A script that is stopped, or that waits for a long command, answers late.
+- `SIGKILL` cannot be caught, so `kill -9` always works. We use it last, because the process gets no chance to finish its work properly. The next script shows what that can leave behind.
 
 [Back to top](#table-of-contents)
 
@@ -450,14 +711,246 @@ Here we see both terminals, `pts/0` and `pts/1`, each with its own `bash`. The t
 
 ## 4. Script 2: A Number on Request (`losovac.sh`)
 
-> **Planned.** Question: how can a script sleep and still answer a signal immediately?
->
-> - `$RANDOM` and the arithmetic `$(($RANDOM%10+1))`.
-> - Run it in the foreground: it waits, and we cannot type. Move it to the background and send `SIGUSR1` three ways.
-> - Why the loop is `sleep infinity &` followed by `wait`, and not a simple `sleep`: `wait` returns as soon as a caught signal arrives.
-> - Look with `ps`: the script has a child, `sleep infinity`.
-> - Experiment from the comment in the file: remove `kill -9 $!` and `wait $!`. Every signal now leaves one more `sleep infinity` behind.
-> - Kill the script with `kill -9`: its `sleep infinity` stays alive without a parent. We find it and remove it.
+**Core idea:** a signal can be a request, and not only a way to end a program. This script waits. Each time `SIGUSR1` arrives, it prints a random number from 1 to 10.
+
+```bash
+#!/bin/bash
+
+echo "Losovac caka na vyzvu k losovaniu."
+
+function losuj()
+{
+    echo -n $(($RANDOM%10+1))
+}
+
+trap 'losuj' USR1
+
+while :
+do
+    sleep infinity &
+    wait
+    #skuste zakomentovat nasledujuce dva riadky a sledujte ps aux pri posielani signalu USR1
+    kill -9 $!
+    wait $! 2> /dev/null
+    echo " je vylosovane cislo"
+done
+```
+
+| The script contains | Meaning |
+|---|---|
+| `Losovac caka na vyzvu k losovaniu.` | The drawer is waiting for a request to draw. |
+| ` je vylosovane cislo` | ... is the number that was drawn. |
+| `losuj` | Draw. |
+| The comment line | Try to comment out the next two lines, and watch `ps aux` while sending the signal `USR1`. |
+
+### Run It
+
+The numbers come from the Bash variable `$RANDOM`. We look at it first:
+
+```bash
+echo $RANDOM
+echo $RANDOM
+echo $(($RANDOM%10+1))
+```
+
+```text
+28080
+726
+7
+```
+
+Each time we read `$RANDOM`, it holds a new number between 0 and 32767. `%10` keeps only the remainder after division by 10, which is a number from 0 to 9. `+1` moves it to the range 1 to 10.
+
+Now we start the script in the background and send it `SIGUSR1` three times. We write the signal in three ways, to see that they are the same:
+
+```bash
+./losovac.sh &
+kill -USR1 $!
+kill -s USR1 $!
+kill -10 $!
+```
+
+```text
+[1] 2891
+Losovac caka na vyzvu k losovaniu.
+7 je vylosovane cislo
+9 je vylosovane cislo
+6 je vylosovane cislo
+```
+
+Every `kill` gives one number, and the number comes at once. In [section 1](#1-signals-in-one-page), the same signal ended `sleep 300`. Here it does not end anything, because the script catches it.
+
+Our shell and the script write to the same screen. So the prompt can land in the middle of a line, for example `7$  je vylosovane cislo`. This is only a matter of appearance.
+
+When we start the script in the foreground, with no `&`, it prints its first line and waits, and we have no prompt. Then we press Ctrl+Z and type `bg`, or we use a second terminal. After `bg`, the variable `$!` holds the PID of the script, as it does after `&`.
+
+### Anatomy
+
+| Part | What it does |
+|---|---|
+| `function losuj() { ... }` | Defines a function with the name `losuj`. Nothing runs yet. |
+| `echo -n $(($RANDOM%10+1))` | Prints a random number from 1 to 10. `-n` means no newline, so the next text continues on the same line. |
+| `trap 'losuj' USR1` | The handler: when `SIGUSR1` arrives, run `losuj`. |
+| `sleep infinity &` | Starts a `sleep` that never ends, in the background. |
+| `wait` | Waits until the background commands end. The script spends almost all its time here. |
+| `kill -9 $!` | Ends the `sleep`. Inside the script, `$!` is the PID of that `sleep`. |
+| `wait $! 2> /dev/null` | Collects the ended `sleep` and hides one message. Experiment 3 shows which. |
+| `echo " je vylosovane cislo"` | Prints the rest of the line. |
+
+### One Round of the Loop
+
+The loop looks strange at first. Why does the script start a `sleep` and end it a moment later? We follow one round:
+
+1. `sleep infinity &` starts a process that waits forever and uses no CPU time.
+2. `wait` makes the script wait for that process. Nothing happens for as long as we like.
+3. `SIGUSR1` arrives. The command `wait` is special: **it stops waiting as soon as a caught signal arrives**.
+4. Bash runs the handler `losuj`, which prints the number, for example `7`.
+5. The `sleep infinity` is still running, but its job is done. `kill -9 $!` ends it, and `wait $!` collects it.
+6. `echo` prints ` je vylosovane cislo` and ends the line.
+7. The loop starts again, with a new `sleep infinity`.
+
+We can see the two processes with `ps -f`. The column `PPID` shows the PID of the parent, which is the process that started this one:
+
+```bash
+ps -f
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     2886    2881  0 21:48 pts/1    00:00:00 -bash
+student     2891    2886  0 21:48 pts/1    00:00:00 /bin/bash ./losovac.sh
+student     2892    2891  0 21:48 pts/1    00:00:00 sleep infinity
+student     2893    2886  0 21:48 pts/1    00:00:00 ps -f
+```
+
+`sleep infinity` (2892) is a child of the script (2891), and the script is a child of our shell (2886). After the three signals, `ps -f` shows a `sleep infinity` with a new PID, 2896. Every round ends the old `sleep` and starts a new one.
+
+### Experiment 1: Why Not a Simple `sleep`?
+
+We test whether the pair `sleep infinity &` and `wait` is really needed. In `vim`, we remove the `&`, so that the line is only:
+
+```bash
+    sleep infinity
+```
+
+```bash
+./losovac.sh &
+kill -USR1 $!
+kill -USR1 $!
+```
+
+```text
+[1] 2941
+Losovac caka na vyzvu k losovaniu.
+```
+
+No number appears, however long we wait. We know the reason from [section 3](#3-script-1-a-script-that-refuses-to-stop-nekoncimsh): Bash runs a handler only between two commands. Now the script waits for a `sleep infinity` in the foreground. That command never ends, so the handler never gets its turn.
+
+This explains the design of the script. `sleep infinity &` lets the script wait without using the CPU, and `wait` lets the signal through at once. We end the script with `kill %1` and put the `&` back.
+
+### Experiment 2: The Two Lines from the Comment
+
+The comment in the script asks us to switch off the two lines below it. We put `#` in front of each:
+
+```bash
+    #kill -9 $!
+    #wait $! 2> /dev/null
+```
+
+```bash
+./losovac.sh &
+kill -USR1 $!
+kill -USR1 $!
+kill -USR1 $!
+ps -f
+```
+
+```text
+[1] 2933
+Losovac caka na vyzvu k losovaniu.
+8 je vylosovane cislo
+6 je vylosovane cislo
+7 je vylosovane cislo
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     2926    2921  0 21:49 pts/1    00:00:00 -bash
+student     2933    2926  0 21:49 pts/1    00:00:00 /bin/bash ./losovac.sh
+student     2934    2933  0 21:49 pts/1    00:00:00 sleep infinity
+student     2935    2933  0 21:49 pts/1    00:00:00 sleep infinity
+student     2936    2933  0 21:49 pts/1    00:00:00 sleep infinity
+student     2937    2933  0 21:49 pts/1    00:00:00 sleep infinity
+student     2938    2926  0 21:49 pts/1    00:00:00 ps -f
+```
+
+The numbers still come, so the script seems to work. But `ps -f` shows four `sleep infinity` processes: one from the start and one more for each signal. Nobody ends the old `sleep` now, and every round starts a new one. A script like this leaves more and more processes behind, and one day it fills the system.
+
+So the two lines are the cleaning step of the loop: every round removes its own `sleep`. We end the script with `kill %1` and remove the two `#` characters.
+
+### Experiment 3: What `2> /dev/null` Hides
+
+We remove only the end of one line, so that it reads:
+
+```bash
+    wait $!
+```
+
+```bash
+./losovac.sh &
+kill -USR1 $!
+```
+
+```text
+[1] 2946
+Losovac caka na vyzvu k losovaniu.
+7./losovac.sh: line 18:  2947 Killed                  sleep infinity
+ je vylosovane cislo
+```
+
+When `wait $!` collects a process that a signal ended, Bash reports it. The report goes to the error output and breaks our line in two. We ended the `sleep` on purpose, so the report is only noise. `2> /dev/null` throws the error output away. We end the script with `kill %1` and take a fresh copy:
+
+```bash
+cp /public/priklady/signaly/losovac.sh .
+chmod +x losovac.sh
+```
+
+### End the Script: What Stays Behind
+
+The script starts another process. So we check what happens to that process when the script ends. We start the script four times, end it in four different ways, and look at `ps -f` each time.
+
+| How we end `losovac.sh` | The script | Its `sleep infinity` |
+|---|---|---|
+| `kill %1` | Ends. | Ends. |
+| `kill $!` | Ends. | **Stays.** |
+| `kill -9 $!` | Ends. | **Stays.** |
+| Ctrl+C, when the script runs in the foreground | Ends. | **Stays.** |
+
+This is `ps -f` after `kill -9 $!`:
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     2886    2881  0 21:48 pts/1    00:00:00 -bash
+student     2903       1  0 21:49 pts/1    00:00:00 sleep infinity
+student     2904    2886  0 21:49 pts/1    00:00:00 ps -f
+```
+
+The script is gone, but its `sleep infinity` is still here, and its `PPID` is now `1`. A process whose parent has ended is called an **orphan**. Linux gives it a new parent, the process with PID 1. Nobody will ever end this `sleep`, so we must do it. We take its PID from the listing:
+
+```bash
+kill 2903
+```
+
+Each row of the table has its reason:
+
+- `kill $!` and `kill -9 $!` send the signal to **one process**, the script. The `sleep` gets no signal.
+- `kill %1` sends the signal to **every process of job 1**. That is the script and its `sleep`, so both end.
+- Ctrl+C also goes to both processes, and still the `sleep` stays. The reason is a rule of Bash: a command that a script starts with `&` ignores `SIGINT`. We meet this rule again in [section 5](#5-script-3-one-script-signals-another-vyberacsh).
+
+So we keep one habit: after we work with `losovac.sh`, we look at `ps -f` and end every `sleep infinity` that is left. In [section 6](#6-practice-tasks-a-pid-file-and-cleanup), we change the script so that it cleans up by itself.
+
+### What We Learned
+
+- A signal can mean "do something now". `SIGUSR1` and `SIGUSR2` have no fixed meaning, so they are free for requests like this.
+- `sleep infinity &` followed by `wait` lets a script wait without using the CPU and still answer a signal at once.
+- A script is responsible for the processes it starts. When the script ends in the wrong way, they stay behind as orphans.
 
 [Back to top](#table-of-contents)
 
