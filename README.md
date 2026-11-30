@@ -3977,7 +3977,7 @@ cp /public/priklady/procesy/6.c .
 make
 ```
 
-The file ends with a bonus task: the same order with separate processes in place of threads. Processes do not share memory, so the semaphores of this program would not work between them. The next section shows one kind of semaphore that does.
+The file ends with a bonus task: the same order with separate processes in place of threads. Processes do not share memory, so the semaphores of this program would not work between them. The next section shows one kind of semaphore that does, and it ends with a solution of this bonus task.
 
 ### What We Learned
 
@@ -4222,11 +4222,185 @@ cp /public/priklady/procesy/7.c .
 make
 ```
 
+### Bonus: The Order of `6.c` with Processes
+
+`6.c` ends with a bonus task: the same order, with separate processes in place of threads. With named semaphores, we now have every tool that we need. With `vim 9.c`, we write a new program:
+
+```c
+#include <fcntl.h>
+#include <semaphore.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "os_base.h"
+
+sem_t *p1_p2;
+sem_t *p2_p3p5;
+sem_t *p3_p4;
+sem_t *p4p5_p6;
+
+void P1()
+{
+    OS_WORK();
+    OS_SEM_UP(*p1_p2);
+}
+
+void P2()
+{
+    OS_SEM_DOWN(*p1_p2);
+    OS_WORK();
+    OS_SEM_UP(*p2_p3p5);
+    OS_SEM_UP(*p2_p3p5);
+}
+
+void P3()
+{
+    OS_SEM_DOWN(*p2_p3p5);
+    OS_CS_WORK();
+    OS_SEM_UP(*p3_p4);
+}
+
+void P4()
+{
+    OS_SEM_DOWN(*p3_p4);
+    OS_CS_WORK();
+    OS_SEM_UP(*p4p5_p6);
+}
+
+void P5()
+{
+    OS_SEM_DOWN(*p2_p3p5);
+    OS_CS_WORK();
+    OS_SEM_UP(*p4p5_p6);
+}
+
+void P6()
+{
+    OS_SEM_DOWN(*p4p5_p6);
+    OS_SEM_DOWN(*p4p5_p6);
+    OS_WORK();
+}
+
+int main (int argc, char * argv[])
+{
+    os_base_init(FALSE, FALSE);
+
+    p1_p2 = sem_open("p1_p2", O_CREAT, 0644, 0);
+    p2_p3p5 = sem_open("p2_p3p5", O_CREAT, 0644, 0);
+    p3_p4 = sem_open("p3_p4", O_CREAT, 0644, 0);
+    p4p5_p6 = sem_open("p4p5_p6", O_CREAT, 0644, 0);
+
+    if (fork() == 0) { P6(); return 0; }
+    if (fork() == 0) { P5(); return 0; }
+    if (fork() == 0) { P4(); return 0; }
+    if (fork() == 0) { P3(); return 0; }
+    if (fork() == 0) { P2(); return 0; }
+    if (fork() == 0) { P1(); return 0; }
+
+    for (int i = 0; i < 6; i++)
+        wait(NULL);
+
+    sem_unlink("p1_p2");
+    sem_unlink("p2_p3p5");
+    sem_unlink("p3_p4");
+    sem_unlink("p4p5_p6");
+
+    os_base_destroy();
+
+    return 0;
+}
+```
+
+```bash
+make
+./9.exe
+```
+
+```text
+building 9.exe
+Start
+P6: os_sem_down on '*p4p5_p6' blocked
+P5: os_sem_down on '*p2_p3p5' blocked
+P4: os_sem_down on '*p3_p4' blocked
+P3: os_sem_down on '*p2_p3p5' blocked
+P2: os_sem_down on '*p1_p2' blocked
+P1: ---work---
+P1: os_sem_up on '*p1_p2'
+P2: ---work---
+P2: os_sem_up on '*p2_p3p5'
+P2: os_sem_up on '*p2_p3p5'
+P3: ---CS-work---
+P3: os_sem_up on '*p3_p4'
+P5: ---CS-work---
+P5: os_sem_up on '*p4p5_p6'
+P6: os_sem_down on '*p4p5_p6' blocked
+P4: ---CS-work---
+P4: os_sem_up on '*p4p5_p6'
+P6: ---work---
+Stop
+```
+
+The work comes in the order of the diagram: P1, P2, P3 and P5, P4, P6. The six functions are almost the same as in `6.c`. This is what changed:
+
+| | `6.c`, with threads | `9.c`, with processes |
+|---|---|---|
+| The semaphores | Four `sem_t` variables, shared by all threads. | Four named semaphores. We keep a pointer to each one, so we write `*p1_p2` in the macros, and the messages show this star. |
+| Creating | `pthread_create` | `fork()`. The child runs its function, and `return 0` ends it. |
+| Waiting for the end | `pthread_join`, six times | `wait(NULL)`, six times |
+| The helper | `os_base_init(TRUE, TRUE)` | `os_base_init(FALSE, FALSE)`, as the hint in the file says. |
+
+Four points explain these lines:
+
+- **We open the semaphores before the first `fork()`.** Every child gets copies of the four pointers, and all copies point to the same four semaphores in the system. In `7.c`, each process opened the semaphore by itself. Both ways work.
+- **`return 0` after each function** ends the child. We know from `3.c` what happens without it: the child would go on with the code of the parent and call `fork()` itself.
+- **`wait(NULL)` makes the parent wait until one child has ended.** We call it six times, once for each child. This is the function that `1.c` and `3.c` did not use. No child becomes an orphan here, and no child stays as a zombie.
+- **The watchdog is switched off.** It is a thread, and `fork()` copies only the thread that calls it.
+
+While the program runs, the listings show the processes and the semaphores:
+
+```bash
+./9.exe &
+ps -f --forest
+ls -l /dev/shm
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     7079    7073  0 23:25 pts/2    00:00:00 -bash
+student     7162    7079  0 23:25 pts/2    00:00:00  \_ ./9.exe
+student     7163    7162  0 23:25 pts/2    00:00:00  |   \_ ./9.exe
+student     7164    7162  0 23:25 pts/2    00:00:00  |   \_ ./9.exe
+student     7165    7162  0 23:25 pts/2    00:00:00  |   \_ ./9.exe
+student     7166    7162  0 23:25 pts/2    00:00:00  |   \_ ./9.exe
+student     7167    7162  0 23:25 pts/2    00:00:00  |   \_ ./9.exe
+student     7169    7079  0 23:26 pts/2    00:00:00  \_ ps -f --forest
+```
+
+```text
+-rw-r--r-- 1 student student 32 Nov 30 23:25 sem.p1_p2
+-rw-r--r-- 1 student student 32 Nov 30 23:25 sem.p2_p3p5
+-rw-r--r-- 1 student student 32 Nov 30 23:25 sem.p3_p4
+-rw-r--r-- 1 student student 32 Nov 30 23:25 sem.p4p5_p6
+```
+
+We see one parent with five children: P1 had already finished when we looked. After the program has ended, `ls -l /dev/shm` shows `total 0`.
+
+One thing is missing in the output: the `ERROR` line about P3 and P5. This does **not** mean that the problem is solved. P3 and P5 still do their work at the same time. The helper remembers who is in a critical section in an ordinary variable. After `fork()`, every process has its own copy of that variable, so the helper cannot see the other processes any more.
+
+The hint in the file also names `man sem_init`. It points to a second solution: ordinary semaphores that are placed in memory that processes share. That needs tools that we have not met. Named semaphores do the same job with the tools that we know.
+
+```bash
+rm 9.c 9.exe
+```
+
+If we interrupt this program, its four semaphores stay behind, as in Experiment 1. Then we remove them with `rm /dev/shm/sem.p*`.
+
 ### What We Learned
 
 - After `fork()`, each process has its own copy of every variable, and a semaphore variable is no exception.
 - A named semaphore lives in the system, as a file in `/dev/shm`. Processes open it by name and get the same semaphore.
 - A named semaphore stays until `sem_unlink` removes it. A program that ends too early leaves it behind.
+- A parent waits for its children with `wait()`.
 
 [Back to top](#table-of-contents)
 
@@ -4829,6 +5003,7 @@ Keys: Ctrl+C sends `SIGINT`, Ctrl+Z sends `SIGTSTP`, and Ctrl+\ sends `SIGQUIT`,
 |---|---|---|
 | `fork()` | Creates a child process as a copy. Returns 0 in the child and the PID of the child in the parent. | [9](#9-program-1-one-process-becomes-two-1c) |
 | `getpid()` | Returns the PID of this process. | [9](#9-program-1-one-process-becomes-two-1c) |
+| `wait(NULL)` | The parent waits until one of its children has ended. | [16](#16-program-7-a-semaphore-between-two-processes-7c) |
 | `pthread_create(&t, NULL, f, arg)` | Starts a thread that runs the function `f` with the argument `arg`. | [10](#10-program-2-one-process-two-threads-2c) |
 | `pthread_join(t, NULL)` | Waits until the thread `t` has finished. | [10](#10-program-2-one-process-two-threads-2c) |
 | `atoi(text)` | Turns text into a number. Returns 0 when the text is not a number. | [11](#11-program-3-many-child-processes-3c) |
