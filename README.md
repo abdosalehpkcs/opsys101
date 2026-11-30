@@ -958,13 +958,346 @@ So we keep one habit: after we work with `losovac.sh`, we look at `ps -f` and en
 
 ## 5. Script 3: One Script Signals Another (`vyberac.sh`)
 
-> **Planned.** Question: can we stop `losovac.sh` by sending a signal to `vyberac.sh`?
->
-> - `vyberac.sh` starts `losovac.sh` in the background, keeps its PID from `$!`, and sends it `SIGUSR1` again and again.
-> - Press Ctrl+C: who receives the signal? `vyberac.sh` catches it and kills `losovac.sh` with `kill -9`, but `vyberac.sh` itself continues and now reports `No such process`.
-> - Why `kill -INT` does nothing to `losovac.sh` here: a script that starts a command with `&` makes it ignore `SIGINT`.
-> - `kill %1` reaches the whole job. `kill PID` reaches one process. We compare what is left in `ps` after each.
-> - Cleaning up: `killall`, and a pipeline that finds PIDs by name with `ps`, `grep`, `tr`, and `cut`.
+**Core idea:** a script can send signals too. `vyberac.sh` starts `losovac.sh`, remembers its PID, and asks it for a number every ten seconds. We use the two scripts to answer one question: can we end `losovac.sh` by sending a signal to `vyberac.sh`?
+
+```bash
+#!/bin/bash
+echo
+echo "PID vyberaca je $$"
+
+./losovac.sh &
+tmp=$!
+echo "PID losovaca je $tmp"
+
+trap 'kill -9 $tmp' SIGINT
+
+while :
+do
+    #skuste zakomentovat nasledujuci sleep a zistite ci program bude losovat rychlejsie
+    sleep 5
+    echo
+    echo "Volam losovaca..."
+    kill -USR1 $tmp
+    sleep 5
+done
+```
+
+| The script contains | Meaning |
+|---|---|
+| `PID vyberaca je ...` | The PID of the picker is ... |
+| `PID losovaca je ...` | The PID of the drawer is ... |
+| `Volam losovaca...` | I am calling the drawer... |
+| The comment line | Try to comment out the next `sleep`, and find out whether the program draws faster. |
+
+### Run It
+
+```bash
+./vyberac.sh
+```
+
+We watch for about twenty seconds:
+
+```text
+
+PID vyberaca je 2990
+PID losovaca je 2991
+Losovac caka na vyzvu k losovaniu.
+
+Volam losovaca...
+8 je vylosovane cislo
+
+Volam losovaca...
+1 je vylosovane cislo
+```
+
+The first number comes after five seconds, and then one number comes every ten seconds. The lines come from two different processes: `vyberac.sh` prints `Volam losovaca...`, and `losovac.sh` prints the number.
+
+### Anatomy
+
+| Part | What it does |
+|---|---|
+| `./losovac.sh &` | Starts the other script in the background. |
+| `tmp=$!` | Saves the PID of `losovac.sh` in the variable `tmp`. This must happen at once, because `$!` changes with the next `&`. |
+| `trap 'kill -9 $tmp' SIGINT` | The handler: when `SIGINT` arrives at `vyberac.sh`, send `SIGKILL` to `losovac.sh`. |
+| `sleep 5` | Wait five seconds. |
+| `kill -USR1 $tmp` | Ask `losovac.sh` for a number. |
+| `sleep 5` | Wait five seconds again, and repeat. |
+
+### Press Ctrl+C
+
+The script is still running in the foreground. We press Ctrl+C and wait:
+
+```text
+^C./vyberac.sh: line 19:  2991 Killed                  ./losovac.sh
+
+Volam losovaca...
+./vyberac.sh: line 17: kill: (2991) - No such process
+```
+
+We read the three steps in this output:
+
+1. Ctrl+C sends `SIGINT`. The handler of `vyberac.sh` runs `kill -9 2991`, and `losovac.sh` ends. Bash reports it in the line with the word `Killed`.
+2. `vyberac.sh` itself does **not** end. Its handler does not tell it to. The loop continues.
+3. In the next round, `vyberac.sh` calls again. But no process has the PID 2991 any more, so `kill` answers `No such process`.
+
+So the answer to our question is yes. A signal to `vyberac.sh` ended `losovac.sh`, but only because the handler of `vyberac.sh` does exactly that.
+
+We press Ctrl+C a second time:
+
+```text
+^C./vyberac.sh: line 1: kill: (2991) - No such process
+
+Volam losovaca...
+./vyberac.sh: line 17: kill: (2991) - No such process
+```
+
+The first message comes from the handler, which tries to end a process that does not exist. The second one comes from the loop. Ctrl+C cannot end `vyberac.sh` at all, so we stop it with Ctrl+Z and look around:
+
+```text
+^Z
+[1]+  Stopped                 ./vyberac.sh
+```
+
+```bash
+ps -f
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     2988    2983  0 22:13 pts/1    00:00:00 -bash
+student     2990    2988  0 22:13 pts/1    00:00:00 /bin/bash ./vyberac.sh
+student     2998       1  0 22:13 pts/1    00:00:00 sleep infinity
+student     3002    2990  0 22:13 pts/1    00:00:00 sleep 5
+student     3003    2988  0 22:13 pts/1    00:00:00 ps -f
+```
+
+`losovac.sh` is gone. Its `sleep infinity` is still here, with `PPID` 1. This is the orphan from [section 4](#4-script-2-a-number-on-request-losovacsh): `SIGKILL` gave `losovac.sh` no chance to clean up. We end everything with one command:
+
+```bash
+kill %1
+```
+
+After that, `ps -f` shows only `-bash` and `ps -f`. The orphan is gone too, because it was started inside job 1 and still belongs to it.
+
+### Four Processes from One Command
+
+We start the script again, this time in the background. After the first number, we look at the processes:
+
+```bash
+./vyberac.sh &
+ps -f
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     3021    3016  0 22:14 pts/1    00:00:00 -bash
+student     3022    3021  0 22:14 pts/1    00:00:00 /bin/bash ./vyberac.sh
+student     3023    3022  0 22:14 pts/1    00:00:00 /bin/bash ./losovac.sh
+student     3026    3022  0 22:14 pts/1    00:00:00 sleep 5
+student     3027    3023  0 22:14 pts/1    00:00:00 sleep infinity
+student     3028    3021  0 22:14 pts/1    00:00:00 ps -f
+```
+
+We follow the `PPID` column and draw the family:
+
+```text
+-bash (3021)                       our shell
+└── vyberac.sh (3022)
+    ├── losovac.sh (3023)
+    │   └── sleep infinity (3027)
+    └── sleep 5 (3026)
+```
+
+One command line started four processes. All four belong to job 1.
+
+### One Signal for Each Script
+
+Now we send `SIGINT` to one process at a time. First to `losovac.sh`:
+
+```bash
+kill -INT 3023
+```
+
+Nothing happens. The next round still gives a number, and `ps -f` still shows the process 3023:
+
+```text
+
+Volam losovaca...
+7 je vylosovane cislo
+```
+
+This is the rule from section 4: **a command that a script starts with `&` ignores `SIGINT`.** `vyberac.sh` started `losovac.sh` with `&`. The rule protects background helpers from a Ctrl+C that was meant for the foreground work.
+
+Then we send the same signal to `vyberac.sh`:
+
+```bash
+kill -INT 3022
+```
+
+```text
+./vyberac.sh: line 19:  3023 Killed                  ./losovac.sh
+
+Volam losovaca...
+./vyberac.sh: line 17: kill: (3023) - No such process
+```
+
+This is the same result as with Ctrl+C. It comes a few seconds late, because the handler waits for the end of the current `sleep 5`.
+
+| We send `SIGINT` to | Result |
+|---|---|
+| `losovac.sh` | Ignored. The script continues to draw numbers. |
+| `vyberac.sh` | Its handler ends `losovac.sh` with `SIGKILL`. `vyberac.sh` continues. |
+
+We end this run with `kill %1`, as before.
+
+### End the Pair: Job Number or PID
+
+We start the pair two more times and end it in two ways.
+
+**With the job number:**
+
+```bash
+./vyberac.sh &
+kill %1
+ps -f
+```
+
+Nothing is left. `%1` means the whole job, so all four processes get `SIGTERM`.
+
+**With the PID of `vyberac.sh`:**
+
+```bash
+./vyberac.sh &
+kill -9 3045
+ps -f
+```
+
+```text
+UID          PID    PPID  C STIME TTY          TIME CMD
+student     3021    3016  0 22:14 pts/1    00:00:00 -bash
+student     3046       1  0 22:15 pts/1    00:00:00 /bin/bash ./losovac.sh
+student     3050    3046  0 22:15 pts/1    00:00:00 sleep infinity
+student     3051    3021  0 22:15 pts/1    00:00:00 ps -f
+```
+
+Only `vyberac.sh` got the signal. `losovac.sh` is now an orphan with `PPID` 1. It waits for a signal that nobody will send. For a few seconds, the listing can also show a `sleep 5` with `PPID` 1. That one ends by itself.
+
+| We type | Who gets the signal | What is left |
+|---|---|---|
+| `kill %1` | Every process of job 1. | Nothing. |
+| `kill -9 3045` | One process, `vyberac.sh`. | `losovac.sh` and its `sleep infinity`. |
+
+So we have a simple rule: **when a program starts other processes, we end it with its job number.** With PIDs, we must end every process one by one.
+
+### Find What Is Left by Name
+
+After `kill -9 3045`, the command `jobs` prints nothing, because the job is gone. `%1` does not work any more, so we need the PIDs of the two orphans. In a short `ps -f` listing we simply read them. In a long listing, we let the tools from the earlier labs find them. We build the pipeline step by step:
+
+```bash
+ps aux | grep "sleep infinity$"
+```
+
+```text
+student     3050  0.0  0.0   2768  1264 pts/1    S    22:15   0:00 sleep infinity
+```
+
+`grep` keeps the lines that end with `sleep infinity`. The `$` means "end of line". Without it, `grep` would also find its own line in the listing.
+
+```bash
+ps aux | grep "sleep infinity$" | tr -s " "
+```
+
+```text
+student 3050 0.0 0.0 2768 1264 pts/1 S 22:15 0:00 sleep infinity
+```
+
+`tr -s " "` turns every group of spaces into one space. Now the columns are separated by exactly one space, and `cut` can count them:
+
+```bash
+ps aux | grep "sleep infinity$" | tr -s " " | cut -d " " -f2
+```
+
+```text
+3050
+```
+
+The second column is the PID. We can give this result to `kill` directly, with command substitution:
+
+```bash
+kill $(ps aux | grep "sleep infinity$" | tr -s " " | cut -d " " -f2)
+```
+
+Two shorter tools do similar work. `pgrep -a` prints the PID and the command of every process with the given name:
+
+```bash
+pgrep -a sleep
+```
+
+```text
+3050 sleep infinity
+```
+
+`killall` sends `SIGTERM` to every process with the given name:
+
+```bash
+killall sleep
+```
+
+`killall` wants only the name of the program, `sleep`, without `infinity`. It ends **all** our processes with that name, so we use it only when we are sure that we need none of them.
+
+In our case there are two orphans. We end `losovac.sh` first and then its `sleep infinity`:
+
+```bash
+kill 3046
+kill 3050
+```
+
+### Experiment: The `sleep 5` from the Comment
+
+The comment in the script asks a question: does the program draw faster without the first `sleep 5`? We put `#` in front of that line:
+
+```bash
+    #sleep 5
+    echo
+    echo "Volam losovaca..."
+    kill -USR1 $tmp
+    sleep 5
+```
+
+```bash
+./vyberac.sh &
+```
+
+```text
+[1] 3084
+
+PID vyberaca je 3084
+PID losovaca je 3085
+
+Volam losovaca...
+./vyberac.sh: line 19:  3085 User defined signal 1   ./losovac.sh
+
+Volam losovaca...
+./vyberac.sh: line 17: kill: (3085) - No such process
+```
+
+The program does not draw faster. It does not draw at all. Without the first `sleep`, `vyberac.sh` sends `SIGUSR1` immediately after it starts `losovac.sh`. At that moment `losovac.sh` has not reached its `trap` line yet. It has no handler, so the signal has its default action and ends the process. `User defined signal 1` is the same report that we saw in [section 1](#1-signals-in-one-page).
+
+So the first `sleep 5` has a second purpose: it gives `losovac.sh` time to get ready. Two processes run at the same time, and nothing promises which one does its next step first. We meet this problem again later, with processes and threads in C.
+
+We end the script with `kill %1` and take a fresh copy:
+
+```bash
+cp /public/priklady/signaly/vyberac.sh .
+chmod +x vyberac.sh
+```
+
+### What We Learned
+
+- A script can keep the PID of a process it starts, with `$!`, and send signals to it.
+- A signal reaches only the processes that we address: one process with a PID, a whole job with `%1`, the foreground job with Ctrl+C. What happens next depends on the handler of each process.
+- Background commands of a script ignore `SIGINT`.
+- When two processes run at the same time, one of them may not be ready when the other one acts.
 
 [Back to top](#table-of-contents)
 
@@ -972,12 +1305,199 @@ So we keep one habit: after we work with `losovac.sh`, we look at `ps -f` and en
 
 ## 6. Practice Tasks: A PID File and Cleanup
 
-> **Planned.** Question: how do we make the two scripts find each other and clean up after themselves?
->
-> - Task 1: `losovac.sh` writes its PID into `/tmp/losovac.PID` and removes the file when it ends, also when it ends unexpectedly.
-> - Task 2: `vyberac.sh` reads the PID from that file and does not use `$!`.
-> - Task 3: `losovac.sh` ends its own `sleep infinity` when it exits, so nothing is left behind.
-> - For each task: the goal, a hint, and a solution we can compare with.
+The two scripts work, but sections 4 and 5 showed three weak points:
+
+1. `vyberac.sh` knows the PID of `losovac.sh` only because it started it. The two scripts cannot find each other in any other way.
+2. `losovac.sh` leaves its `sleep infinity` behind when it ends.
+3. The Ctrl+C handler of `vyberac.sh` uses `SIGKILL`, and `vyberac.sh` itself does not end.
+
+We repair them in three tasks. Each task has a goal, a hint, a solution, and a check. The solution is folded, so that we can try first. If something goes wrong, we take fresh copies of the scripts with `cp` and `chmod +x`, as at the end of sections 4 and 5.
+
+### Task 1: A PID File
+
+**Goal:** `losovac.sh` writes its own PID into the file `/tmp/losovac.PID` when it starts, and removes the file when it ends.
+
+A file like this is called a **PID file**. Any other program can read it and learn where to send signals.
+
+**Hint:** we need one new tool. `EXIT` is not a signal, but `trap` accepts it like one. The handler for `EXIT` runs when the script ends.
+
+```text
+trap 'command' EXIT
+```
+
+<details>
+<summary>Solution</summary>
+
+We add two lines at the top of `losovac.sh`, under `#!/bin/bash`:
+
+```bash
+echo $$ > /tmp/losovac.PID
+trap 'rm -f /tmp/losovac.PID' EXIT
+```
+
+</details>
+
+**Check:**
+
+```bash
+./losovac.sh &
+cat /tmp/losovac.PID
+kill -USR1 $(cat /tmp/losovac.PID)
+kill $!
+ls /tmp/losovac.PID
+```
+
+```text
+[1] 3145
+Losovac caka na vyzvu k losovaniu.
+3145
+8 je vylosovane cislo
+[1]+  Terminated              ./losovac.sh
+ls: cannot access '/tmp/losovac.PID': No such file or directory
+```
+
+The file holds the same PID that Bash printed, 3145. We can send the signal without `$!`: we read the PID from the file. After `kill`, the file is gone, so the `EXIT` handler ran.
+
+One thing is not repaired yet. `ps -f` still shows the orphan:
+
+```text
+student     3149       1  0 22:18 pts/1    00:00:00 sleep infinity
+```
+
+We end it by hand with `kill 3149` and go on to the next task.
+
+### Task 2: Leave Nothing Behind
+
+**Goal:** when `losovac.sh` ends, its `sleep infinity` ends too.
+
+**Hint:** inside `losovac.sh`, the variable `$!` holds the PID of the current `sleep infinity`. A handler can hold several commands, separated by `;`.
+
+<details>
+<summary>Solution</summary>
+
+We make the `EXIT` handler longer:
+
+```bash
+trap 'rm -f /tmp/losovac.PID; kill $! 2> /dev/null' EXIT
+```
+
+`2> /dev/null` hides the error message of `kill` in one special case: the script ends before it has started its first `sleep`, so `$!` is still empty.
+
+</details>
+
+**Check:** we end the script in the three ways that left an orphan in [section 4](#4-script-2-a-number-on-request-losovacsh), and look at `ps -f` and at the PID file after each one.
+
+| How we end `losovac.sh` | `sleep infinity` | `/tmp/losovac.PID` |
+|---|---|---|
+| `kill $!` | Ends. | Removed. |
+| Ctrl+C in the foreground | Ends. | Removed. |
+| `kill -9 $!` | **Stays.** | **Stays.** |
+
+The first two cases are repaired. The third one cannot be repaired. `SIGKILL` ends the process at once, and no handler runs, not even the one for `EXIT`. This is the practical reason why `kill -9` is our last choice and not our first one. After `kill -9`, we clean up by hand:
+
+```bash
+ps -f
+kill 3108
+rm /tmp/losovac.PID
+```
+
+### Task 3: Find the Other Script and End Politely
+
+**Goal:** we change `vyberac.sh` in three ways.
+
+- It does not start `losovac.sh` any more. It reads the PID from `/tmp/losovac.PID`.
+- When the file does not exist, it prints a message and ends with exit status 1.
+- When we press Ctrl+C, it sends `SIGTERM` to `losovac.sh`, and then it ends itself.
+
+**Hints:**
+
+| We need | How to write it |
+|---|---|
+| Test that a file does **not** exist. | `if [ ! -f /tmp/losovac.PID ]` |
+| Put the content of a file into a variable. | `tmp=$(cat /tmp/losovac.PID)` |
+| End the script from inside a handler. | `trap 'command; exit' SIGINT` |
+
+<details>
+<summary>Solution</summary>
+
+```bash
+#!/bin/bash
+echo
+echo "PID vyberaca je $$"
+
+if [ ! -f /tmp/losovac.PID ]
+then
+    echo "losovac.sh is not running"
+    exit 1
+fi
+
+tmp=$(cat /tmp/losovac.PID)
+echo "PID losovaca je $tmp"
+
+trap 'kill $tmp; exit' SIGINT
+
+while :
+do
+    sleep 5
+    echo
+    echo "Volam losovaca..."
+    kill -USR1 $tmp
+    sleep 5
+done
+```
+
+</details>
+
+**Check 1:** `losovac.sh` is not running.
+
+```bash
+./vyberac.sh
+echo $?
+```
+
+```text
+
+PID vyberaca je 3113
+losovac.sh is not running
+1
+```
+
+**Check 2:** we start `losovac.sh` in the background and `vyberac.sh` in the foreground. After two numbers, we press Ctrl+C.
+
+```bash
+./losovac.sh &
+./vyberac.sh
+```
+
+```text
+[1] 3114
+Losovac caka na vyzvu k losovaniu.
+
+PID vyberaca je 3116
+PID losovaca je 3114
+
+Volam losovaca...
+5 je vylosovane cislo
+
+Volam losovaca...
+4 je vylosovane cislo
+^C
+[1]+  Terminated              ./losovac.sh
+```
+
+One key press ended everything. `ps -f` shows only `-bash` and `ps -f`, the file `/tmp/losovac.PID` is gone, and `jobs` prints nothing. This is the chain of events:
+
+1. Ctrl+C sends `SIGINT` to the foreground job. That is `vyberac.sh` and its `sleep 5`. `losovac.sh` is a different job, in the background, so it gets nothing from the keyboard.
+2. The handler of `vyberac.sh` sends `SIGTERM` to `losovac.sh`, and then `exit` ends `vyberac.sh`.
+3. `SIGTERM` ends `losovac.sh`. Its `EXIT` handler runs first: it removes the PID file and ends the `sleep infinity`.
+
+With `kill -9 $tmp`, as in the original script, step 3 would not happen.
+
+### What We Learned
+
+- A PID file lets two separate programs find each other.
+- An `EXIT` handler is the place for cleaning up. It runs for almost every way of ending, but not for `SIGKILL`.
+- `SIGTERM` asks a program to end and gives it time to clean up. `SIGKILL` gives it nothing. So we send `SIGTERM` first.
 
 [Back to top](#table-of-contents)
 
