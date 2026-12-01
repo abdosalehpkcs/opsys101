@@ -144,7 +144,7 @@ alias diskspace='df -h'
 For Bash, add aliases to `~/.bashrc`. This is your own configuration file, so it does not need `sudo`.
 
 ```bash
-nano ~/.bashrc
+vim ~/.bashrc
 ```
 
 For example, add these lines at the end of the file:
