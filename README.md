@@ -138,7 +138,7 @@ sudo apt-get update
 sudo apt-get install build-essential
 ```
 
-### Run It
+### We Run It
 
 ```bash
 cd ~/lab8/procesy
@@ -370,6 +370,13 @@ We do not need the ninth program any more:
 rm 9.c 9.exe
 ```
 
+In a shell that has the alias `rm='rm -i'` from Lab 2, `rm` asks before it removes each file. We answer `y` and press Enter:
+
+```text
+rm: remove regular file '9.c'? y
+rm: remove regular file '9.exe'? y
+```
+
 ### What We Learned
 
 - `make` reads the `Makefile` and builds every `N.exe` from `N.c` and `os_base.c`.
@@ -389,7 +396,7 @@ First we need two words:
 - A **process** is a running program. It has its own memory and its own PID.
 - A **thread** is one line of work inside a process. Every process has at least one thread. A process can start more threads, and all of them live in the same process and share its memory.
 
-### Start Two Programs
+### We Start Two Programs
 
 ```bash
 cd ~/lab8/procesy
@@ -552,7 +559,15 @@ bash(3730)-+-1.exe(3796)---1.exe(3797)
 
 `pstree` draws the tree that starts at the process we name. `$$` is our shell, and `-p` adds the PIDs. A name in curly braces is a thread: `{2.exe}(3799)` is the second thread of `2.exe`. This one picture shows the whole difference. `1.exe` has a child process, and `2.exe` has a thread.
 
-### Clean Up
+The listing above was recorded in a shell with no language setting. In a login shell on the lab server, the same command draws the tree with line characters. This is the output of another run, so the PIDs are different:
+
+```text
+bash(7466)─┬─1.exe(7546)───1.exe(7547)
+           ├─2.exe(7548)───{2.exe}(7549)
+           └─pstree(7550)
+```
+
+### We Clean Up
 
 ```bash
 kill %1 %2
@@ -625,7 +640,7 @@ int main (int argc, char * argcv[])
 }
 ```
 
-### Run It
+### We Run It
 
 ```bash
 cd ~/lab8/procesy
@@ -673,7 +688,7 @@ On success, the PID of the child process is returned in the parent, and 0 is ret
 
 So the program calls `fork()` once, and `fork()` returns twice, once in each process. The `if` then sends each process to its own part of the code.
 
-### Experiment 1: See `fork()` Return Twice
+### Experiment 1: We See `fork()` Return Twice
 
 With `vim 1.c`, we add one line before `fork()` and one line after it:
 
@@ -743,7 +758,7 @@ student     4022    3954  0 22:38 pts/2    00:00:00 ps -f
 
 The child, 4021, is still alive for one more second. Its parent has ended, so its `PPID` is 1. It is an orphan, like the `sleep infinity` of `losovac.sh` in Part 1. One second later, a second `ps -f` does not show it any more.
 
-### Run Forever and Look
+### We Run It Forever and Look
 
 With an argument, both processes stay in their loops:
 
@@ -778,7 +793,7 @@ student     4028    3954  0 22:38 pts/2    00:00:00  \_ ps -f --forest
 
 Both processes have the same name, `./1.exe x`, because the child is a copy of the parent. `ps -Lf` shows `NLWP` 1 for both.
 
-### End the Child First
+### We End the Child First
 
 Parent and child are two separate processes, so we can end one of them and leave the other one alive. We start with the child:
 
@@ -811,9 +826,21 @@ kill 4026
 
 After that, `ps -f` shows neither of them. When the parent ended, process 1 became the new parent of the zombie and collected it.
 
-### End the Parent First
+### We End the Parent First
 
-We start `./1.exe x &` again. This time the parent has the PID 4032 and the child 4033, and we end the parent:
+We start the program again:
+
+```bash
+./1.exe x &
+```
+
+```text
+[1] 4032
+executing parent: pid - 4032; tid - 4032
+executing child:  pid - 4033; tid - 4033
+```
+
+This time the parent has the PID 4032 and the child 4033. We end the parent:
 
 ```bash
 kill 4032
@@ -901,7 +928,7 @@ int main (int argc, char * argcv[])
 }
 ```
 
-### Run It
+### We Run It
 
 ```bash
 ./2.exe
@@ -944,7 +971,7 @@ pthread_create(&p1, NULL, child, NULL);
 
 Here we see the first difference from `fork()`. After `fork()`, the new process continues at the same place as the parent. After `pthread_create()`, the new thread starts at the beginning of the function that we name.
 
-### Run Forever and Look
+### We Run It Forever and Look
 
 ```bash
 ./2.exe x &
@@ -967,6 +994,8 @@ pstree -p $$
 bash(4067)-+-2.exe(4137)---{2.exe}(4138)
            `-pstree(4140)
 ```
+
+In a login shell, `pstree` draws this tree with line characters, as we saw in [section 3](#3-seeing-processes-and-threads-with-ps).
 
 The program prints `tid - 4137` and `tid - 4138` in its own lines. These are exactly the numbers in the `LWP` column and in the tree.
 
@@ -1188,7 +1217,7 @@ int main (int argc, char * argv[])
 | `Zomrel som` | I have died. |
 | `skus odkomentovat :)` | Try to uncomment this :) |
 
-### Run It
+### We Run It
 
 We start the program as we started the first two, with no argument:
 
@@ -1500,7 +1529,7 @@ int main(int argc, char *argv[])
 | `skus ma presuvat` | Try to move me. |
 | `Uspesne bolo vykonanych '5' printerov` | '5' printers ran successfully. |
 
-### Run It
+### We Run It
 
 Like `3.exe`, this program needs a number, and it ends with `Segmentation fault` without one. We run it three times with the same number:
 
@@ -1582,7 +1611,7 @@ The second number is always 5. Only the first loop changes `j`, and after that l
 
 A result that depends on who is faster has a name: a **race condition**.
 
-### Experiment 1: Move the `sleep(1)` Lines
+### Experiment 1: We Move the `sleep(1)` Lines
 
 Both `sleep(1)` lines carry the comment "try to move me". We move the first one. In the function `printed`, we take `sleep(1)` from the beginning and put it at the end:
 
@@ -1666,7 +1695,7 @@ The main thread goes to its second loop at once and sets `i` to 0 long before th
 
 We did not change the logic of the program at all. We only changed where it waits, and the output changed. A program that gives the right result only with lucky timing is not a correct program.
 
-### Experiment 2: Give Each Thread Its Own Number
+### Experiment 2: We Give Each Thread Its Own Number
 
 We take a fresh copy again. The file has two lines with the mark `#1` and two with the mark `#2`. We switch off the `#1` lines and switch on the `#2` lines:
 
@@ -1851,7 +1880,7 @@ The function reads the current number with `sem_getvalue`, prints `entering` or 
 
 There is one more thing to see here. The helper uses a semaphore of its own, `printGuard`. It does a down before its `printf` and an up after it. So messages from two threads can never mix. This is the repair for the broken lines of section 7, in three lines of code.
 
-### Try It: One Semaphore, One Thread
+### We Try It: One Semaphore, One Thread
 
 Before we use semaphores with many threads, we watch one semaphore in the simplest program. With `vim 9.c`, we write:
 
@@ -2015,7 +2044,7 @@ int main(int argc, char *argv[])
 
 The program is `4.c` with a semaphore added. It also needs a number as its argument. Without one, it prints `Start` and then ends with `Segmentation fault`.
 
-### Run It
+### We Run It
 
 ```bash
 ./5.exe 3
@@ -2083,7 +2112,7 @@ real	0m5.004s
 
 `4.exe 5` needed one second, and `5.exe 5` needs five. With the guard, the threads do not sleep at the same time. They stand in a queue, and each one has its second alone. The semaphore made the program correct, and it also made it as slow as a program with no threads.
 
-### Experiment 1: Guard Only What Needs a Guard
+### Experiment 1: We Guard Only What Needs a Guard
 
 The `sleep(1)` stands for work that does not touch any shared data. Such work does not need the guard. We move `sleep(1)` above the down:
 
@@ -2371,7 +2400,7 @@ We read the diagram from left to right. P1 runs first, and P2 runs after it. Aft
 | P5 | P2 has finished. |
 | P6 | P4 **and** P5 have finished. |
 
-### Run It
+### We Run It
 
 ```bash
 ./6.exe
@@ -2507,7 +2536,7 @@ This line comes from the helper. P3, P4, and P5 do their work with `OS_CS_WORK()
 
 The diagram allows P3 and P5 to run at the same time, and they do. So the **order** is correct. But if their work used the same shared data, it would not be safe. Order and mutual exclusion are two different jobs, and the semaphores of `6.c` do only the first one.
 
-### Experiment 2: Add a Guard
+### Experiment 2: We Add a Guard
 
 We know the tool for the second job from [section 9](#9-program-5-a-semaphore-as-a-guard-5c): a semaphore with the start value 1. We add a fifth semaphore under the other four:
 
@@ -2652,7 +2681,7 @@ int main (int argc, char * argv[])
 }
 ```
 
-### Run It
+### We Run It
 
 ```bash
 time ./7.exe
@@ -2706,6 +2735,7 @@ ls -l /dev/shm
 ```
 
 ```text
+total 4
 -rw-r--r-- 1 student student 32 Nov 30 23:01 sem.guard
 ```
 
@@ -2735,7 +2765,7 @@ total 0
 
 The file is gone. `sem_unlink("guard")` removed it.
 
-### Experiment 1: Interrupt the Program
+### Experiment 1: We Interrupt the Program
 
 We start the program in the foreground and press Ctrl+C after three seconds:
 
@@ -2756,6 +2786,7 @@ ls -l /dev/shm
 ```
 
 ```text
+total 4
 -rw-r--r-- 1 student student 32 Nov 30 23:01 sem.guard
 ```
 
@@ -2766,6 +2797,8 @@ When we run `./7.exe` again, it finds the old semaphore, uses it, and removes it
 ```bash
 rm /dev/shm/sem.guard
 ```
+
+If `rm` asks `rm: remove regular file '/dev/shm/sem.guard'?`, we answer `y`. After that, `ls -l /dev/shm` shows `total 0`.
 
 ### Experiment 2: Why Not an Ordinary Semaphore?
 
@@ -2996,6 +3029,7 @@ student     7169    7079  0 23:26 pts/2    00:00:00  \_ ps -f --forest
 ```
 
 ```text
+total 16
 -rw-r--r-- 1 student student 32 Nov 30 23:25 sem.p1_p2
 -rw-r--r-- 1 student student 32 Nov 30 23:25 sem.p2_p3p5
 -rw-r--r-- 1 student student 32 Nov 30 23:25 sem.p3_p4
@@ -3012,7 +3046,7 @@ The hint in the file also names `man sem_init`. It points to a second solution: 
 rm 9.c 9.exe
 ```
 
-If we interrupt this program, its four semaphores stay behind, as in Experiment 1. Then we remove them with `rm /dev/shm/sem.p*`.
+If we interrupt this program, its four semaphores stay behind, as in Experiment 1. Then we remove them with `rm /dev/shm/sem.p*`. With the alias `rm -i`, `rm` asks once for each of the four files, and we answer `y` four times.
 
 ### What We Learned
 
@@ -3186,7 +3220,7 @@ int main(int argc, char *argv[])
 | `Toto je volanie viacerich printov cislo (0)` | This is a call of several prints, number (0). |
 | `Pred forkom` and `Za forkom` | Before the fork, and after the fork. |
 
-### Run It
+### We Run It
 
 The program needs a number, like `3.c` and `4.c`:
 
