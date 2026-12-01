@@ -125,7 +125,7 @@ To send a signal, we must know the PID of the process. Bash keeps the two most u
 | `$$` | The PID of the shell we are typing in. Inside a script, it is the PID of that script. |
 | `$!` | The PID of the last command that we started in the background with `&`. |
 
-### Try It: Default Actions
+### We Try It: Default Actions
 
 The command `sleep 300` waits for 300 seconds and does not catch any signal. So it shows us the default action of every signal we send to it.
 
@@ -235,7 +235,7 @@ The directory `signaly` holds more files than we need. We use only the three scr
 
 The directory `procesy` holds the C programs. We use them in Part 2.
 
-### Make the Scripts Executable
+### We Make the Scripts Executable
 
 We try to start the first script:
 
@@ -245,7 +245,7 @@ cd ~/lab8/signaly
 ```
 
 ```text
-bash: ./nekoncim.sh: Permission denied
+-bash: ./nekoncim.sh: Permission denied
 ```
 
 The listing above explains the error. Every script has the permissions `-rw-r--r--`, with no `x`, so Linux refuses to run the file. We add the execute permission to the three scripts and check the result:
@@ -324,7 +324,7 @@ Now `sleep 300` is in the foreground again. We press Ctrl+C to end it, and `jobs
 
 Both ways work for every example. With one terminal, there is one thing to expect: a background script still writes to the same screen. Its output can appear in the middle of the command that we are typing. This looks untidy, but our command is not damaged. We finish typing and press Enter.
 
-### Clean Up Before the Next Example
+### We Clean Up Before the Next Example
 
 Our scripts never end by themselves, and some of them start other processes. So before we go to the next example, we check that nothing is left. First we start two jobs, so that there is something to find:
 
@@ -414,7 +414,7 @@ The script prints Slovak text. This is what the messages mean:
 | `Uspat ma stale mozes pomocou CTRL+Z` | You can still put me to sleep with Ctrl+Z. |
 | `zijem` | I am alive. |
 
-### Run It
+### We Run It
 
 ```bash
 cd ~/lab8/signaly
@@ -535,7 +535,7 @@ The second fact is also visible in the first output. After each `^CJa nekoncim!`
 | `kill -INT PID` | Only the script. | When the current `sleep 3` ends: up to three seconds later. |
 | `kill -INT PID`, while the script is stopped | Only the script. | After `fg` or `bg`. |
 
-### End the Script
+### We End the Script
 
 The script catches `SIGINT` and nothing else. Every other signal still has its default action. `kill` with no signal name sends `SIGTERM`:
 
@@ -551,7 +551,7 @@ We press Enter once more to see the report:
 
 Now `jobs` prints nothing, and `ps` shows only `bash` and `ps`.
 
-### Experiment 1: Catch `SIGTERM` Too
+### Experiment 1: We Catch `SIGTERM` Too
 
 For the experiments, we change the script in the editor `vim`. Four keys are enough:
 
@@ -600,7 +600,7 @@ kill -9 $!
 [1]+  Killed                  ./nekoncim.sh
 ```
 
-### Experiment 2: Try to Catch `SIGKILL`
+### Experiment 2: We Try to Catch `SIGKILL`
 
 If a script can catch `SIGTERM`, can it also catch `SIGKILL`? We change the second `trap` line:
 
@@ -619,7 +619,7 @@ kill -9 $!
 
 Bash accepts the line without an error, but the line has no effect. The handler never runs. `SIGKILL` does not reach the code of the process at all: Linux ends the process itself. This is the rule from [section 1](#1-signals-in-one-page), and now we have seen it.
 
-### Experiment 3: Ignore Instead of Catch
+### Experiment 3: We Ignore the Signal Instead of Catching It
 
 We delete the second `trap` line and change the first one. The handler is now empty:
 
@@ -697,7 +697,7 @@ done
 | `losuj` | Draw. |
 | The comment line | Try to comment out the next two lines, and watch `ps aux` while sending the signal `USR1`. |
 
-### Run It
+### We Run It
 
 The numbers come from the Bash variable `$RANDOM`. We look at it first:
 
@@ -866,7 +866,7 @@ cp /public/priklady/signaly/losovac.sh .
 chmod +x losovac.sh
 ```
 
-### End the Script: What Stays Behind
+### We End the Script: What Stays Behind
 
 The script starts another process. So we check what happens to that process when the script ends. We start the script four times, end it in four different ways, and look at `ps -f` each time.
 
@@ -943,7 +943,7 @@ done
 | `Volam losovaca...` | I am calling the drawer... |
 | The comment line | Try to comment out the next `sleep`, and find out whether the program draws faster. |
 
-### Run It
+### We Run It
 
 ```bash
 ./vyberac.sh
@@ -977,7 +977,7 @@ The first number comes after five seconds, and then one number comes every ten s
 | `kill -USR1 $tmp` | Ask `losovac.sh` for a number. |
 | `sleep 5` | Wait five seconds again, and repeat. |
 
-### Press Ctrl+C
+### We Press Ctrl+C
 
 The script is still running in the foreground. We press Ctrl+C and wait:
 
@@ -1104,7 +1104,7 @@ This is the same result as with Ctrl+C. It comes a few seconds late, because the
 
 We end this run with `kill %1`, as before.
 
-### End the Pair: Job Number or PID
+### We End the Pair: Job Number or PID
 
 We start the pair two more times and end it in two ways.
 
@@ -1122,6 +1122,17 @@ Nothing is left. `%1` means the whole job, so all four processes get `SIGTERM`.
 
 ```bash
 ./vyberac.sh &
+```
+
+```text
+[1] 3045
+
+PID vyberaca je 3045
+PID losovaca je 3046
+Losovac caka na vyzvu k losovaniu.
+```
+
+```bash
 kill -9 3045
 ps -f
 ```
@@ -1143,7 +1154,7 @@ Only `vyberac.sh` got the signal. `losovac.sh` is now an orphan with `PPID` 1. I
 
 So we have a simple rule: **when a program starts other processes, we end it with its job number.** With PIDs, we must end every process one by one.
 
-### Find What Is Left by Name
+### We Find What Is Left by Name
 
 After `kill -9 3045`, the command `jobs` prints nothing, because the job is gone. `%1` does not work any more, so we need the PIDs of the two orphans. In a short `ps -f` listing we simply read them. In a long listing, we let the tools from the earlier labs find them. We build the pipeline step by step:
 
@@ -1306,8 +1317,8 @@ ls /tmp/losovac.PID
 Losovac caka na vyzvu k losovaniu.
 3145
 8 je vylosovane cislo
-[1]+  Terminated              ./losovac.sh
 ls: cannot access '/tmp/losovac.PID': No such file or directory
+[1]+  Terminated              ./losovac.sh
 ```
 
 The file holds the same PID that Bash printed, 3145. We can send the signal without `$!`: we read the PID from the file. After `kill`, the file is gone, so the `EXIT` handler ran.
@@ -1320,7 +1331,7 @@ student     3149       1  0 22:18 pts/1    00:00:00 sleep infinity
 
 We end it by hand with `kill 3149` and go on to the next task.
 
-### Task 2: Leave Nothing Behind
+### Task 2: We Leave Nothing Behind
 
 **Goal:** when `losovac.sh` ends, its `sleep infinity` ends too.
 
@@ -1347,15 +1358,22 @@ trap 'rm -f /tmp/losovac.PID; kill $! 2> /dev/null' EXIT
 | Ctrl+C in the foreground | Ends. | Removed. |
 | `kill -9 $!` | **Stays.** | **Stays.** |
 
-The first two cases are repaired. The third one cannot be repaired. `SIGKILL` ends the process at once, and no handler runs, not even the one for `EXIT`. This is the practical reason why `kill -9` is our last choice and not our first one. After `kill -9`, we clean up by hand:
+The first two cases are repaired. The third one cannot be repaired. `SIGKILL` ends the process at once, and no handler runs, not even the one for `EXIT`. This is the practical reason why `kill -9` is our last choice and not our first one. After `kill -9`, `ps -f` still shows the `sleep infinity`, and the PID file is still there:
+
+```text
+student     3108       1  0 22:16 pts/1    00:00:00 sleep infinity
+```
+
+We clean up by hand:
 
 ```bash
-ps -f
 kill 3108
 rm /tmp/losovac.PID
 ```
 
-### Task 3: Find the Other Script and End Politely
+In a shell that has the alias `rm='rm -i'` from Lab 2, `rm` asks first: `rm: remove regular file '/tmp/losovac.PID'?`. We answer `y`.
+
+### Task 3: We Find the Other Script and End Politely
 
 **Goal:** we change `vyberac.sh` in three ways.
 
@@ -1416,7 +1434,7 @@ losovac.sh is not running
 1
 ```
 
-**Check 2:** we start `losovac.sh` in the background and `vyberac.sh` in the foreground. After two numbers, we press Ctrl+C.
+**Check 2:** we start `losovac.sh` in the background and `vyberac.sh` in the foreground. After two numbers, we press Ctrl+C. Then we press Enter once more, to see the report of Bash.
 
 ```bash
 ./losovac.sh &
