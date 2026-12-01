@@ -202,7 +202,7 @@ chown -R alice:developers dir/  # Change ownership recursively
 touch empty.txt                 # Create empty file or update timestamp of existing file
 echo "Hello World" > new.txt    # Create file with text (overwrites existing content)
 echo "Next line" >> new.txt     # Append text to existing file without overwriting
-nano file.txt                   # Open terminal text editor to write and save
+vim file.txt                    # Open terminal text editor to write and save
 ```
 
 ### Viewing File Contents
