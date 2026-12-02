@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 446" role="img" aria-labelledby="programaccesses-title programaccesses-desc" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="programaccesses-title">Which area of memory does each instruction use?</title>
+  <desc id="programaccesses-desc">The nine instructions of the program with a coloured box for every memory access. Every instruction first uses the code area, because the instruction itself is read from memory. mov R1,[ZERO] and mov R2,[n] also use the constants. In the loop, cmp, jeq and jmp use only code, mov R3,[A+R1] uses A, add R3,[B+R1] uses B, mov [C+R1],R3 uses C, and add R1,[ONE] uses the constants. One pass of the loop makes 11 accesses: code, code, code, A, code, B, code, C, code, constants, code.</desc>
+  <defs>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/></marker>
+    <marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0f172a"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="759" height="445" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="24" y="34" font-size="15" fill="#0f172a" font-weight="700">Which area of memory does each instruction use?</text>
+  <rect x="24" y="50" width="712" height="64" fill="#f8fafc" rx="8" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="92" y="73" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">0x0040</text>
+  <text x="152" y="73" font-size="13" fill="#0f172a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">mov R1, [ZERO]</text>
+  <rect x="312" y="59" width="52" height="20" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="338" y="73.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <rect x="370" y="59" width="84" height="20" fill="#e9d5ff" rx="4" stroke="#9333ea" stroke-width="1"/>
+  <text x="412" y="73.14" font-size="11.5" fill="#581c87" text-anchor="middle" font-weight="700">constants</text>
+  <text x="92" y="99" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">0x0041</text>
+  <text x="152" y="99" font-size="13" fill="#0f172a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">mov R2, [n]</text>
+  <rect x="312" y="85" width="52" height="20" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="338" y="99.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <rect x="370" y="85" width="84" height="20" fill="#e9d5ff" rx="4" stroke="#9333ea" stroke-width="1"/>
+  <text x="412" y="99.14" font-size="11.5" fill="#581c87" text-anchor="middle" font-weight="700">constants</text>
+  <line x1="466" y1="58" x2="466" y2="106" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="480" y="72" font-size="12.5" fill="#0f172a" font-weight="700">Before the loop</text>
+  <text x="480" y="89" font-size="12" fill="#334155">runs once</text>
+  <text x="480" y="105" font-size="12" fill="#334155">4 memory accesses</text>
+  <rect x="24" y="122" width="712" height="194" fill="#f8fafc" rx="8" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="36" y="145" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">LOOP:</text>
+  <text x="92" y="145" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">0x0042</text>
+  <text x="152" y="145" font-size="13" fill="#0f172a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">cmp R1, R2</text>
+  <rect x="312" y="131" width="52" height="20" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="338" y="145.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <text x="92" y="171" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">0x0043</text>
+  <text x="152" y="171" font-size="13" fill="#0f172a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">jeq END</text>
+  <rect x="312" y="157" width="52" height="20" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="338" y="171.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <text x="92" y="197" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">0x0044</text>
+  <text x="152" y="197" font-size="13" fill="#0f172a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">mov R3, [A + R1]</text>
+  <rect x="312" y="183" width="52" height="20" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="338" y="197.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <rect x="370" y="183" width="52" height="20" fill="#bfdbfe" rx="4" stroke="#2563eb" stroke-width="1"/>
+  <text x="396" y="197.14" font-size="11.5" fill="#1e3a8a" text-anchor="middle" font-weight="700">A</text>
+  <text x="92" y="223" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">0x0045</text>
+  <text x="152" y="223" font-size="13" fill="#0f172a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">add R3, [B + R1]</text>
+  <rect x="312" y="209" width="52" height="20" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="338" y="223.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <rect x="370" y="209" width="52" height="20" fill="#bbf7d0" rx="4" stroke="#16a34a" stroke-width="1"/>
+  <text x="396" y="223.14" font-size="11.5" fill="#14532d" text-anchor="middle" font-weight="700">B</text>
+  <text x="92" y="249" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">0x0046</text>
+  <text x="152" y="249" font-size="13" fill="#0f172a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">mov [C + R1], R3</text>
+  <rect x="312" y="235" width="52" height="20" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="338" y="249.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <rect x="370" y="235" width="52" height="20" fill="#fde68a" rx="4" stroke="#d97706" stroke-width="1"/>
+  <text x="396" y="249.14" font-size="11.5" fill="#78350f" text-anchor="middle" font-weight="700">C</text>
+  <text x="92" y="275" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">0x0047</text>
+  <text x="152" y="275" font-size="13" fill="#0f172a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">add R1, [ONE]</text>
+  <rect x="312" y="261" width="52" height="20" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="338" y="275.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <rect x="370" y="261" width="84" height="20" fill="#e9d5ff" rx="4" stroke="#9333ea" stroke-width="1"/>
+  <text x="412" y="275.14" font-size="11.5" fill="#581c87" text-anchor="middle" font-weight="700">constants</text>
+  <text x="92" y="301" font-size="12" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">0x0048</text>
+  <text x="152" y="301" font-size="13" fill="#0f172a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">jmp LOOP</text>
+  <rect x="312" y="287" width="52" height="20" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="338" y="301.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <line x1="466" y1="130" x2="466" y2="308" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="480" y="144" font-size="12.5" fill="#0f172a" font-weight="700">One pass of the loop</text>
+  <text x="480" y="161" font-size="12" fill="#334155">runs 1000 times, for i = 0 to 999</text>
+  <text x="480" y="177" font-size="12" fill="#334155">11 memory accesses in each pass</text>
+  <text x="480" y="214" font-size="12.5" fill="#0f172a" font-weight="700">Leaving the loop</text>
+  <text x="480" y="231" font-size="12" fill="#334155">when i = 1000, only cmp and jeq run,</text>
+  <text x="480" y="247" font-size="12" fill="#334155">then the program jumps to END</text>
+  <text x="480" y="263" font-size="12" fill="#334155">2 memory accesses</text>
+  <text x="24" y="346" font-size="13" fill="#0f172a" font-weight="700">One pass of the loop, access by access</text>
+  <text x="55" y="370" font-size="11" fill="#334155" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">cmp</text>
+  <path d="M27 381 V376 H83 V381" fill="none" stroke="#94a3b8" stroke-width="1.1"/>
+  <text x="118" y="370" font-size="11" fill="#334155" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">jeq</text>
+  <path d="M90 381 V376 H146 V381" fill="none" stroke="#94a3b8" stroke-width="1.1"/>
+  <text x="212.5" y="370" font-size="11" fill="#334155" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">mov R3,[A+R1]</text>
+  <path d="M153 381 V376 H272 V381" fill="none" stroke="#94a3b8" stroke-width="1.1"/>
+  <text x="338.5" y="370" font-size="11" fill="#334155" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">add R3,[B+R1]</text>
+  <path d="M279 381 V376 H398 V381" fill="none" stroke="#94a3b8" stroke-width="1.1"/>
+  <text x="464.5" y="370" font-size="11" fill="#334155" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">mov [C+R1],R3</text>
+  <path d="M405 381 V376 H524 V381" fill="none" stroke="#94a3b8" stroke-width="1.1"/>
+  <text x="602.5" y="370" font-size="11" fill="#334155" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">add R1,[ONE]</text>
+  <path d="M531 381 V376 H674 V381" fill="none" stroke="#94a3b8" stroke-width="1.1"/>
+  <text x="709" y="370" font-size="11" fill="#334155" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">jmp</text>
+  <path d="M681 381 V376 H737 V381" fill="none" stroke="#94a3b8" stroke-width="1.1"/>
+  <rect x="26" y="384" width="58" height="26" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="55" y="401.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <text x="55" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">1</text>
+  <rect x="89" y="384" width="58" height="26" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="118" y="401.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <text x="118" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">2</text>
+  <rect x="152" y="384" width="58" height="26" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="181" y="401.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <text x="181" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">3</text>
+  <rect x="215" y="384" width="58" height="26" fill="#bfdbfe" rx="4" stroke="#2563eb" stroke-width="1"/>
+  <text x="244" y="401.14" font-size="11.5" fill="#1e3a8a" text-anchor="middle" font-weight="700">A</text>
+  <text x="244" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">4</text>
+  <rect x="278" y="384" width="58" height="26" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="307" y="401.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <text x="307" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">5</text>
+  <rect x="341" y="384" width="58" height="26" fill="#bbf7d0" rx="4" stroke="#16a34a" stroke-width="1"/>
+  <text x="370" y="401.14" font-size="11.5" fill="#14532d" text-anchor="middle" font-weight="700">B</text>
+  <text x="370" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">6</text>
+  <rect x="404" y="384" width="58" height="26" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="433" y="401.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <text x="433" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">7</text>
+  <rect x="467" y="384" width="58" height="26" fill="#fde68a" rx="4" stroke="#d97706" stroke-width="1"/>
+  <text x="496" y="401.14" font-size="11.5" fill="#78350f" text-anchor="middle" font-weight="700">C</text>
+  <text x="496" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">8</text>
+  <rect x="530" y="384" width="58" height="26" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="559" y="401.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <text x="559" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">9</text>
+  <rect x="593" y="384" width="82" height="26" fill="#e9d5ff" rx="4" stroke="#9333ea" stroke-width="1"/>
+  <text x="634" y="401.14" font-size="11.5" fill="#581c87" text-anchor="middle" font-weight="700">constants</text>
+  <text x="634" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">10</text>
+  <rect x="680" y="384" width="58" height="26" fill="#e2e8f0" rx="4" stroke="#64748b" stroke-width="1"/>
+  <text x="709" y="401.14" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">code</text>
+  <text x="709" y="424" font-size="10" fill="#94a3b8" text-anchor="middle">11</text>
+</svg>

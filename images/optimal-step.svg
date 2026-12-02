@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" role="img" aria-labelledby="optimalstep-title optimalstep-desc" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="optimalstep-title">Optimal: which page leaves? Look to the right in the reference string</title>
+  <desc id="optimalstep-desc">Column N needs page 8, which is not in memory, and column M is full with pages 7, 6, 9 and 0. Page 0 is used again in column O, page 9 in column P, page 6 in column U and page 7 in column W. Page 7 is used again last, so page 7 leaves and column N becomes 8, 6, 9, 0.</desc>
+  <defs>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/></marker>
+    <marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0f172a"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="759" height="329" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="24" y="34" font-size="15" fill="#0f172a" font-weight="700">Optimal: which page leaves? Look to the right in the reference string</text>
+  <text x="24" y="66" font-size="11.5" fill="#334155" font-weight="700">In memory</text>
+  <text x="24" y="81" font-size="11" fill="#64748b">(column M)</text>
+  <text x="100" y="66" font-size="11.5" fill="#334155" font-weight="700">Used again in</text>
+  <text x="256" y="91" font-size="11" fill="#334155" text-anchor="end">references</text>
+  <text x="288" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">N</text>
+  <rect x="268" y="72" width="40" height="28" fill="#fde68a" stroke="#d97706" stroke-width="1"/>
+  <text x="288" y="90.32" font-size="12" fill="#78350f" text-anchor="middle" font-weight="700">8</text>
+  <text x="332" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">O</text>
+  <rect x="312" y="72" width="40" height="28" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>
+  <text x="332" y="90.32" font-size="12" fill="#0f172a" text-anchor="middle" font-weight="700">0</text>
+  <text x="376" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">P</text>
+  <rect x="356" y="72" width="40" height="28" fill="#e9d5ff" stroke="#9333ea" stroke-width="1"/>
+  <text x="376" y="90.32" font-size="12" fill="#581c87" text-anchor="middle" font-weight="700">9</text>
+  <text x="420" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">Q</text>
+  <rect x="400" y="72" width="40" height="28" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>
+  <text x="420" y="90.32" font-size="12" fill="#0f172a" text-anchor="middle" font-weight="700">0</text>
+  <text x="464" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">R</text>
+  <rect x="444" y="72" width="40" height="28" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>
+  <text x="464" y="90.32" font-size="12" fill="#0f172a" text-anchor="middle" font-weight="700">0</text>
+  <text x="508" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">S</text>
+  <rect x="488" y="72" width="40" height="28" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>
+  <text x="508" y="90.32" font-size="12" fill="#0f172a" text-anchor="middle" font-weight="700">0</text>
+  <text x="552" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">T</text>
+  <rect x="532" y="72" width="40" height="28" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>
+  <text x="552" y="90.32" font-size="12" fill="#0f172a" text-anchor="middle" font-weight="700">0</text>
+  <text x="596" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">U</text>
+  <rect x="576" y="72" width="40" height="28" fill="#bfdbfe" stroke="#2563eb" stroke-width="1"/>
+  <text x="596" y="90.32" font-size="12" fill="#1e3a8a" text-anchor="middle" font-weight="700">6</text>
+  <text x="640" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">V</text>
+  <rect x="620" y="72" width="40" height="28" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>
+  <text x="640" y="90.32" font-size="12" fill="#0f172a" text-anchor="middle" font-weight="700">0</text>
+  <text x="684" y="66" font-size="10" fill="#94a3b8" text-anchor="middle">W</text>
+  <rect x="664" y="72" width="40" height="28" fill="#bbf7d0" stroke="#16a34a" stroke-width="1"/>
+  <text x="684" y="90.32" font-size="12" fill="#14532d" text-anchor="middle" font-weight="700">7</text>
+  <rect x="266" y="70" width="44" height="32" fill="none" rx="3" stroke="#dc2626" stroke-width="2"/>
+  <text x="288" y="118" font-size="10.5" fill="#b91c1c" text-anchor="middle" font-weight="700">page fault</text>
+  <rect x="24" y="132" width="40" height="28" fill="#bbf7d0" stroke="#16a34a" stroke-width="1"/>
+  <text x="44" y="150.32" font-size="12" fill="#14532d" text-anchor="middle" font-weight="700">7</text>
+  <rect x="26" y="134" width="36" height="24" fill="none" rx="2" stroke="#dc2626" stroke-width="2"/>
+  <text x="100" y="150" font-size="11.5" fill="#b91c1c" font-weight="700">column W, 9 later</text>
+  <line x1="288" y1="146" x2="675" y2="146" stroke="#dc2626" stroke-width="3"/>
+  <rect x="672" y="134" width="24" height="24" fill="#bbf7d0" rx="12" stroke="#16a34a" stroke-width="1"/>
+  <text x="684" y="150.32" font-size="12" fill="#14532d" text-anchor="middle" font-weight="700">7</text>
+  <text x="684" y="174" font-size="10.5" fill="#b91c1c" text-anchor="middle" font-weight="700">used again last</text>
+  <rect x="24" y="166" width="40" height="28" fill="#bfdbfe" stroke="#2563eb" stroke-width="1"/>
+  <text x="44" y="184.32" font-size="12" fill="#1e3a8a" text-anchor="middle" font-weight="700">6</text>
+  <text x="100" y="184" font-size="11.5" fill="#334155">column U, 7 later</text>
+  <line x1="288" y1="180" x2="587" y2="180" stroke="#2563eb" stroke-width="2.2"/>
+  <rect x="584" y="168" width="24" height="24" fill="#bfdbfe" rx="12" stroke="#2563eb" stroke-width="1"/>
+  <text x="596" y="184.32" font-size="12" fill="#1e3a8a" text-anchor="middle" font-weight="700">6</text>
+  <rect x="24" y="200" width="40" height="28" fill="#e9d5ff" stroke="#9333ea" stroke-width="1"/>
+  <text x="44" y="218.32" font-size="12" fill="#581c87" text-anchor="middle" font-weight="700">9</text>
+  <text x="100" y="218" font-size="11.5" fill="#334155">column P, 2 later</text>
+  <line x1="288" y1="214" x2="367" y2="214" stroke="#9333ea" stroke-width="2.2"/>
+  <rect x="364" y="202" width="24" height="24" fill="#e9d5ff" rx="12" stroke="#9333ea" stroke-width="1"/>
+  <text x="376" y="218.32" font-size="12" fill="#581c87" text-anchor="middle" font-weight="700">9</text>
+  <rect x="24" y="234" width="40" height="28" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>
+  <text x="44" y="252.32" font-size="12" fill="#0f172a" text-anchor="middle" font-weight="700">0</text>
+  <text x="100" y="252" font-size="11.5" fill="#334155">column O, 1 later</text>
+  <line x1="288" y1="248" x2="323" y2="248" stroke="#64748b" stroke-width="2.2"/>
+  <rect x="320" y="236" width="24" height="24" fill="#e2e8f0" rx="12" stroke="#64748b" stroke-width="1"/>
+  <text x="332" y="252.32" font-size="12" fill="#0f172a" text-anchor="middle" font-weight="700">0</text>
+  <text x="24" y="286" font-size="12" fill="#0f172a" font-weight="700">Page 7 is the page that is not needed for the longest time, so page 7 leaves.</text>
+  <text x="24" y="306" font-size="12" fill="#334155">Column N becomes  8, 6, 9, 0.  FIFO would throw out page 0 here, and page 0 is needed in the very next column.</text>
+</svg>
