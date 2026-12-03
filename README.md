@@ -1,4 +1,4 @@
-# Test Prep: Awk-ward Questions
+# Awk-ward Questions
 
 A revision quiz for Labs 1 to 7. It covers the commands and programs from the labs, and only their tricky cases: the flag that looks right but is not, the argument in the wrong place, the quote that changes everything.
 
