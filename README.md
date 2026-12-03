@@ -6,7 +6,7 @@ A revision quiz for Labs 1 to 7. It covers the commands and programs from the la
 - **Every question has four options, and one, two, or three of them are correct.** Judge each option on its own.
 - The answer is folded under **Show answer**: the correct letters, why they are correct, and why every wrong option is wrong.
 
-The command outputs quoted in the answers were run on Ubuntu 24.04 with Bash 5.2, GNU sed 4.9 (the version on the lab server), GNU grep 3.11, GNU find 4.9, GNU coreutils 9.4, and mawk. Behaviour that cannot be scripted (keys inside `less`, `man` pages, `apt`, `last`, and `!!`) follows the lab text. macOS ships BSD versions of several of these tools, so try the examples on the lab server.
+The outputs quoted in the answers come from Ubuntu 24.04 with Bash 5.2, GNU sed 4.9 (the version on the lab server), GNU grep 3.11, GNU find 4.9, GNU coreutils 9.4, and mawk. macOS ships BSD versions of several of these tools, so try the examples on the lab server.
 
 ---
 
@@ -382,7 +382,7 @@ Octal values: `r` = 4, `w` = 2, `x` = 1. Add them per triplet.
 
 **Correct: B, D** (2 correct, 2 incorrect)
 
-- **A** ❌ Lower-case `-r` is read as the mode "remove read". It strips read permission from `folder/` and then fails with `cannot access '755'`.
+- **A** ❌ Lower-case `-r` is read as the mode "remove read". `755` is then taken as a file name (`cannot access '755'`), and `folder/` loses its read permission.
 - **B** ✅ Capital `-R` is the recursive option.
 - **C** ❌ Changes only the visible entries directly inside. Not `folder/` itself, and nothing deeper.
 - **D** ✅ The long spelling of `-R`.
@@ -1491,7 +1491,7 @@ lastlog
 | `-n N` | Optional | Show only N records. |
 | `-F` | Optional | Full dates and times. |
 | `-s time` | Optional | Records **since** that time, for example `-s -7days`. |
-| `name` | Optional | A user name, or `reboot` for reboot records. |
+| `name` | Optional | A user name or a terminal name, or `reboot` for reboot records. |
 
 **Tricky questions**
 
@@ -1526,9 +1526,9 @@ lastlog
 
 **Correct: B, D** (2 correct, 2 incorrect)
 
-- **A** ❌ A bare word is a **user name**. This looks for a user called `10`.
+- **A** ❌ A bare word is a **name**, not a count. This looks for a user called `10` or the terminal `tty10`.
 - **B** ✅ `-n` sets the number of records.
-- **C** ❌ `-F` prints full dates. `10` is again read as a user name.
+- **C** ❌ `-F` prints full dates. `10` is again read as a name.
 - **D** ✅ `last` prints the newest record first, so the first ten lines are the most recent.
 
 </details>
@@ -1722,16 +1722,16 @@ Ctrl+Z stops the foreground job. A job number belongs to one shell; it is not a 
 
 </details>
 
-**Q3.** `jobs` prints the two lines below. Which statements are true?
+**Q3.** You press Ctrl+Z on `hexdump -x /dev/zero` and then start `sleep 300 &`. `jobs` prints the two lines below. Which statements are true?
 
 ```text
-[1]-  Stopped                 hexdump -x /dev/zero
-[2]+  Running                 sleep 300 &
+[1]+  Stopped                 hexdump -x /dev/zero
+[2]-  Running                 sleep 300 &
 ```
 
-- **A.** `fg` with no argument brings job 2 to the foreground
+- **A.** `fg` with no argument continues job 1 in the foreground
 - **B.** `+` means the job is in the foreground
-- **C.** `fg %1` continues job 1 in the foreground
+- **C.** `fg %2` brings job 2 to the foreground
 - **D.** `-` means the job has failed
 
 <details>
@@ -1739,9 +1739,9 @@ Ctrl+Z stops the foreground job. A job number belongs to one shell; it is not a 
 
 **Correct: A, C** (2 correct, 2 incorrect)
 
-- **A** ✅ `+` marks the current job, the default for `fg` and `bg`.
-- **B** ❌ Every job in this list is in the background or stopped.
-- **C** ✅ `%1` selects the job, and `fg` continues it if it was stopped.
+- **A** ✅ `+` marks the current job, the default for `fg` and `bg`. Bash keeps `+` on a stopped job even when another job was started after it.
+- **B** ❌ Every job in this list is stopped or in the background.
+- **C** ✅ `%2` selects the job explicitly.
 - **D** ❌ `-` marks the previous job.
 
 </details>
@@ -1925,7 +1925,7 @@ Only standard output travels through the pipe. Error messages (standard error) s
 - **A** ❌ `$?` changes after every command.
 - **B** ✅ The second `echo` reports the status of the first `echo`, which succeeded.
 - **C** ❌ `ls` failed, so the first value is not `0`.
-- **D** ❌ `ls` reports a missing argument with status `2`.
+- **D** ❌ `ls` exits with status `2`, not `1`, when it cannot access a file you named.
 
 </details>
 
@@ -2243,7 +2243,7 @@ find [starting-path ...] [tests] [actions]
 | `-name 'kw*'` | The **final name** matches the pattern. Quote the pattern. |
 | `-type f`, `-type d`, `-type l` | Regular file, directory, symbolic link. |
 | `-maxdepth N` | Go at most N levels down. The starting path is depth 0. |
-| `-mindepth N` | Skip entries above depth N. |
+| `-mindepth N` | Skip entries at a depth less than N. |
 
 **Tricky questions**
 
